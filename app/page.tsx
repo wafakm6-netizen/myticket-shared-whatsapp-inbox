@@ -851,6 +851,12 @@ export default function Page() {
   // False until the signed-in agent's conversations have loaded once, so a fresh sign-in shows the skeleton, not an empty inbox.
   const [inboxReady, setInboxReady] = useState(false)
   const [sessionUser, setSessionUser] = useState<{ email?: string; role?: string; agentId?: string } | null>(null)
+  // iOS app: the launch screen stays up until the inbox (or the sign-in page) is on screen; NativeBridge then hides it.
+  useEffect(() => {
+    if (isLoading || (sessionUser && !inboxReady)) return
+    ;(window as any).__inboxShown = true
+    window.dispatchEvent(new Event('inbox-shown'))
+  }, [isLoading, sessionUser, inboxReady])
   const [authEmail, setAuthEmail] = useState('')
   const [authPassword, setAuthPassword] = useState('')
   const [authError, setAuthError] = useState('')

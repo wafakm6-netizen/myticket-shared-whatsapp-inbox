@@ -21,7 +21,9 @@ const config: CapacitorConfig = {
     allowsLinkPreview: false,
   },
   plugins: {
-    SplashScreen: { launchAutoHide: true, launchShowDuration: 1800, launchFadeOutDuration: 250, backgroundColor: '#ffffff', showSpinner: false },
+    // The launch screen is the inbox's loading page (logo + bar). NativeBridge hides it as soon as the inbox (or the
+    // sign-in page) is on screen; it hides by itself after 8 seconds if the page never loads (e.g. offline).
+    SplashScreen: { launchAutoHide: true, launchShowDuration: 8000, launchFadeOutDuration: 200, backgroundColor: '#ffffff', showSpinner: false },
     PushNotifications: { presentationOptions: ['badge', 'sound', 'alert'] },
     // The inbox moves the composer itself when the keyboard starts opening (see NativeBridge), instead of iOS
     // resizing the whole web view after the keyboard has finished animating.
