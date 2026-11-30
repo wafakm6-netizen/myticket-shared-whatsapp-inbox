@@ -61,3 +61,13 @@ html[data-native]{--safe-top:env(safe-area-inset-top,0px)}
 @media (max-width:900px){
   html[data-native] .app-shell .modal-backdrop{top:var(--safe-top)!important}
 }
+
+/* Template blanks in the app: while you type in the template sheet, it sits between the chat header and the keyboard
+   instead of behind the keyboard (the sheet is docked to the bottom of the screen otherwise). */
+@media (max-width:900px){
+  html[data-native][data-native-kb] .app-shell .chat-pane .composer .chat-template-panel:focus-within,
+  html[data-native][data-native-kb] .app-shell .chat-pane .composer .quick-reply-menu:focus-within{
+    top:calc(var(--safe-top,0px) + 64px)!important;bottom:var(--native-kb,0px)!important;height:auto!important;max-height:none!important;
+    padding-bottom:12px!important;z-index:80!important;border-radius:18px 18px 0 0!important;
+  }
+}
