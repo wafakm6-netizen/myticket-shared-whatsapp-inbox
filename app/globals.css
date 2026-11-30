@@ -3466,3 +3466,7 @@ html[data-theme="dark"] .follow-up-strip.waiting{background:#2a2112;border-botto
 html[data-theme="dark"] .follow-up-strip-actions button{background:#1a222b;border-color:#4a2a1c;color:#ff8a5c}
 html[data-theme="dark"] .follow-up-strip-actions button.done{background:#ff5a1f;color:#fff}
 html[data-theme="dark"] .follow-up-snooze-menu button{color:#e8edf3!important}html[data-theme="dark"] .follow-up-snooze-menu button:hover{background:#222c37!important}
+/* iOS app: opening the app shows the logo loader (not the inbox skeleton) until the chats are ready. */
+.native-only-loader{display:none!important}
+html[data-native-boot] .inbox-skeleton{display:none!important}
+html[data-native-boot] .auth-loading-shell,html[data-native-boot] .native-only-loader{display:grid!important}
