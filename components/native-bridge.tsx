@@ -75,7 +75,7 @@ export function NativeBridge() {
       html.dataset.kbMoving = '1'
       window.clearTimeout(movingTimer)
       movingTimer = window.setTimeout(() => { delete html.dataset.kbMoving }, 450)
-      if (height > 0) html.dataset.nativeKb = String(Math.round(height)); else delete html.dataset.nativeKb
+      if (height > 0) { html.dataset.nativeKb = String(Math.round(height)); html.style.setProperty('--native-kb', `${Math.round(height)}px`) } else { delete html.dataset.nativeKb; html.style.removeProperty('--native-kb') }
       window.dispatchEvent(new Event('native-keyboard'))
       // While the chat slides with the keyboard, keep the newest message in view (if it was in view).
       const thread = document.querySelector('.app-shell.mobile-chat-open .thread') as HTMLElement | null
@@ -90,6 +90,11 @@ export function NativeBridge() {
     cleanups.push(() => { cancelAnimationFrame(followFrame); window.clearTimeout(movingTimer); delete html.dataset.nativeKb; delete html.dataset.kbMoving })
 
     // Keep the newest message in view while the keyboard opens, like WhatsApp.
+    // Typing in a sheet's field (template blanks): keep that field in view above the keyboard.
+    listen(plugins.Keyboard, 'keyboardDidShow', () => {
+      const field = document.activeElement as HTMLElement | null
+      if (field?.closest?.('.chat-template-panel, .quick-reply-menu')) field.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    })
     listen(plugins.Keyboard, 'keyboardDidShow', () => {
       const thread = document.querySelector('.app-shell.mobile-chat-open .thread') as HTMLElement | null
       if (thread && thread.scrollHeight - thread.scrollTop - thread.clientHeight < 400) thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' })

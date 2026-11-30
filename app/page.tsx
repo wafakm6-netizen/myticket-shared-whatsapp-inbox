@@ -650,7 +650,17 @@ export default function Page() {
   useEffect(() => {
     const dismiss = (event: PointerEvent) => {
       const target = event.target
-      if (!(target instanceof Element) || !target.closest('[data-inbox-popover]')) closeTransientMenus()
+      const activeField = document.activeElement
+      const typing = event.pointerType === 'touch' && activeField instanceof HTMLElement && activeField.closest('[data-inbox-popover]') && (activeField.matches('input, textarea, select') || activeField.isContentEditable)
+      if (target instanceof Element && target.closest('[data-inbox-popover]')) {
+        // Tapping a blank part of the sheet while typing closes the keyboard (iOS keeps it open otherwise).
+        if (typing && !target.closest('input, textarea, select, button, a, [contenteditable="true"], label')) (activeField as HTMLElement).blur()
+        return
+      }
+      // On a touch screen, tapping outside while typing in a sheet (e.g. template blanks) only closes the keyboard;
+      // the sheet stays so the template isn't lost. A second tap outside closes it.
+      if (typing) { (activeField as HTMLElement).blur(); return }
+      closeTransientMenus()
     }
     const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') closeTransientMenus() }
     document.addEventListener('pointerdown', dismiss)
