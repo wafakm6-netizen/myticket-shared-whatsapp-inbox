@@ -127,6 +127,14 @@ export async function runDueMenus(supabase: SupabaseClient) {
     if (!latest || latest.direction !== 'inbound' || !latest.external_id) continue
     const waited = now - new Date(latest.created_at).getTime()
     if (waited < settings.delay_seconds * 1000) continue
+    // A person from the team is already talking to this customer (replied in the last 24 hours): stay out of it.
+    const dayAgo = new Date(now - 24 * 3600 * 1000).toISOString()
+    // Filtered here, not in the query: in SQL "attachment_name <> 'reaction'" is never true for a plain text reply
+    // (attachment_name is empty), so the query version missed exactly the replies it was meant to find.
+    const { data: outbound, error: outboundError } = await supabase.from('whatsapp_messages').select('sender_name, attachment_name')
+      .eq('conversation_id', row.id).eq('direction', 'outbound').gte('created_at', dayAgo).order('created_at', { ascending: false }).limit(50)
+    if (outboundError) continue // unsure: stay quiet rather than interrupt a conversation
+    if ((outbound ?? []).some((message: any) => message.sender_name !== SENDER_NAME && message.attachment_name !== 'reaction' && message.attachment_name !== 'reaction attachment')) continue
     const since = new Date(now - settings.cooldown_hours * 3600 * 1000).toISOString()
     const { data: recent } = await supabase.from('whatsapp_auto_reply_log').select('id').eq('conversation_id', row.id).eq('kind', 'menu').gte('created_at', since).limit(1)
     if (recent?.length) continue
