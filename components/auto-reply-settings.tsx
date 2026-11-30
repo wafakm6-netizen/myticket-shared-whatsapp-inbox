@@ -3,9 +3,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 
-// Workspace settings → Auto reply menu (admins). The settings page shows a short summary; "Edit menu" opens a
-// full-screen editor: topic list on the left (tap one to edit it), what the customer sees on the right, and a
-// Save button that is always in the top bar. Starts switched off.
+// Workspace settings → Auto reply menu (admins). The settings card shows the last 7 days (menus sent, what customers
+// picked); "Edit menu" opens a full-screen flow editor: when it sends → what the customer gets → what each topic does
+// (tap a topic to edit it in place). Save is always in the top bar. Starts switched off.
 type Option = { id: string; title_ar: string; title_en: string; description_ar?: string | null; description_en?: string | null; reply_code?: string | null; handoff: boolean; tag?: string | null }
 type Settings = { enabled: boolean; delay_seconds: number; cooldown_hours: number; intro_ar: string; intro_en: string; button_ar: string; button_en: string; handoff_ar: string; handoff_en: string; options: Option[] }
 type Reply = { id: string; title: string }
@@ -24,12 +24,14 @@ export function AutoReplySettings() {
   const [previewLang, setPreviewLang] = useState<'ar' | 'en'>('ar')
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [stats, setStats] = useState<{ sent: number; chosen: number; picks: Record<string, number> } | null>(null)
 
   useEffect(() => {
     void fetch('/api/auto-reply', { cache: 'no-store' }).then((r) => r.json()).then((payload) => {
       if (payload.setupNeeded) { setSetupNeeded(true); return }
       setSettings(payload.settings); setSaved(JSON.stringify(payload.settings))
     }).catch(() => setError('Auto reply settings are unavailable.'))
+    void fetch('/api/auto-reply/stats', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((payload) => payload && setStats(payload)).catch(() => {})
     void fetch('/api/saved-replies', { cache: 'no-store' }).then((r) => r.json()).then((payload) => setReplies(payload.replies ?? [])).catch(() => {})
   }, [])
 
@@ -75,82 +77,108 @@ export function AutoReplySettings() {
   }
 
   const ar = previewLang === 'ar'
-  const index = typeof selected === 'number' ? selected : -1
-  const option = index >= 0 ? settings.options[index] : undefined
+  const delayLabel = DELAYS.find(([value]) => value === settings.delay_seconds)?.[1] || `${settings.delay_seconds} seconds`
+  const sends = (item: Option) => !item.handoff && !!item.reply_code
+  const removeTopic = (i: number) => { set({ options: settings.options.filter((_, n) => n !== i) }); setSelected(null) }
 
+  // C: the Workspace settings card shows whether the menu is helping (last 7 days), then "Edit menu".
+  const picks = stats ? settings.options.map((item) => ({ item, count: stats.picks[item.id] ?? 0 })).sort((a, b) => b.count - a.count) : []
+  const maxPick = Math.max(1, ...picks.map((pick) => pick.count))
+  const answeredAuto = stats ? picks.reduce((sum, pick) => sum + (sends(pick.item) ? pick.count : 0), 0) : 0
+  const pct = (part: number, whole: number) => whole ? `${Math.round(part / whole * 100)}%` : '—'
   const summary = (
-    <div className="auto-reply-summary">
-      <label className="auto-reply-switch"><input type="checkbox" checked={settings.enabled} disabled={busy} onChange={(event) => void toggle(event.target.checked)} /><span>{settings.enabled ? 'On — customers get the menu' : 'Off'}</span></label>
-      <p className="auto-reply-note">{settings.options.length} topics · sent after {DELAYS.find(([value]) => value === settings.delay_seconds)?.[1] || `${settings.delay_seconds} seconds`} without an answer.</p>
-      <ol className="auto-reply-summary-list">{settings.options.map((item) => <li key={item.id}><span dir="rtl">{item.title_ar}</span><small>{item.title_en}</small></li>)}</ol>
+    <div className="arc">
+      <div className="arc-head">
+        <div><span>Sent after {delayLabel} without an answer · {settings.options.length} {settings.options.length === 1 ? 'topic' : 'topics'}</span></div>
+        <label className="arf-switch" title={settings.enabled ? 'On: customers get the menu' : 'Off'}><span>{settings.enabled ? 'On' : 'Off'}</span><input type="checkbox" role="switch" checked={settings.enabled} disabled={busy} onChange={(event) => void toggle(event.target.checked)} /></label>
+      </div>
+      {stats && <>
+        <div className="arc-stats">
+          <div><span>Menus sent</span><b>{stats.sent}</b><small>last 7 days</small></div>
+          <div><span>Topic chosen</span><b>{stats.chosen}</b><small>{pct(stats.chosen, stats.sent)} of menus</small></div>
+          <div><span>Answered automatically</span><b>{answeredAuto}</b><small>{pct(answeredAuto, stats.chosen)} of choices</small></div>
+        </div>
+        {stats.chosen > 0 ? <div className="arc-bars"><p>What customers picked</p>{picks.map(({ item, count }) => <div key={item.id} className="arc-bar"><span title={item.title_ar}>{item.title_en || item.title_ar}</span><i><em style={{ width: `${Math.round(count / maxPick * 100)}%` }} className={count === maxPick ? 'top' : ''} /></i><b>{count}</b></div>)}</div>
+          : <p className="arc-empty">{settings.enabled ? 'No topic has been chosen in the last 7 days.' : 'Turn it on to start seeing what customers pick.'}</p>}
+      </>}
       {error && !editorOpen && <p className="login-error" role="alert">{error}</p>}
-      <button type="button" className="send-btn auto-reply-edit-btn" onClick={() => { setEditorOpen(true); setSelected(settings.options.length ? 0 : 'messages') }}>Edit menu</button>
+      <button type="button" className="arc-edit" onClick={() => { setEditorOpen(true); setSelected(null) }}>Edit menu</button>
     </div>
   )
 
+  // A: the editor shows the whole journey left to right: when it sends → what the customer gets → what each topic does.
   const editor = editorOpen && typeof document !== 'undefined' ? createPortal(
-    <div className="ar-editor" role="dialog" aria-modal="true" aria-label="Edit auto reply menu">
+    <div className="ar-editor arf" role="dialog" aria-modal="true" aria-label="Edit auto reply menu">
       <header className="ar-editor-bar">
         <button type="button" className={`ar-editor-close${confirmDiscard ? ' danger' : ''}`} onClick={close}>{confirmDiscard ? 'Discard changes?' : 'Close'}</button>
         <strong>Auto reply menu</strong>
         <button type="button" className="ar-editor-save" disabled={busy || !dirty} onClick={() => void save(settings)}>{busy ? 'Saving…' : dirty ? 'Save' : 'Saved ✓'}</button>
       </header>
       {error && <p className="ar-editor-error" role="alert">{error}</p>}
-      <div className="ar-editor-body">
-        <nav className="ar-editor-list" aria-label="Topics">
-          <div className="ar-editor-row-settings">
-            <label className="auto-reply-switch"><input type="checkbox" checked={settings.enabled} onChange={(event) => set({ enabled: event.target.checked })} /><span>{settings.enabled ? 'On' : 'Off'}</span></label>
-            <label className="ar-editor-delay"><span>Send after</span><select value={settings.delay_seconds} onChange={(event) => set({ delay_seconds: Number(event.target.value) })}>{DELAYS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-          </div>
-          <p className="ar-editor-caption">Topics ({settings.options.length}/10) — tap one to edit</p>
-          {settings.options.map((item, i) => (
-            <button type="button" key={item.id} className={`ar-editor-topic${selected === i ? ' selected' : ''}`} onClick={() => { setSelected(i); setConfirmRemove(false) }}>
-              <b>{i + 1}</b>
-              <span><strong dir="rtl">{item.title_ar || 'بدون عنوان'}</strong><small>{item.title_en || 'No title'} · {actionText(item)}</small></span>
-            </button>
-          ))}
-          {settings.options.length < 10 && <button type="button" className="auto-reply-add" onClick={addTopic}>+ Add topic</button>}
-          <button type="button" className={`ar-editor-topic ar-editor-messages${selected === 'messages' ? ' selected' : ''}`} onClick={() => setSelected('messages')}><b>✉</b><span><strong>Welcome &amp; hand-off messages</strong><small>The text above the menu, and the reply when a topic goes to the team</small></span></button>
-        </nav>
-        <section className="ar-editor-detail">
-          {option && <>
-            <div className="ar-editor-detail-head">
-              <h3>Topic {index + 1}</h3>
-              <div>
-                <button type="button" disabled={index === 0} onClick={() => move(index, -1)}>↑ Up</button>
-                <button type="button" disabled={index === settings.options.length - 1} onClick={() => move(index, 1)}>↓ Down</button>
-                <button type="button" className={confirmRemove ? 'danger' : ''} onClick={() => { if (!confirmRemove) { setConfirmRemove(true); return } const remaining = settings.options.length - 1; set({ options: settings.options.filter((_, i) => i !== index) }); setSelected(remaining > 0 ? Math.max(0, index - 1) : 'messages') }}>{confirmRemove ? 'Tap again to remove' : 'Remove'}</button>
-              </div>
-            </div>
-            <label className="ar-field"><span>Arabic title <em>{option.title_ar.length}/24</em></span><input dir="rtl" maxLength={24} placeholder="مثال: أبي أحجز" value={option.title_ar} onChange={(event) => setOption(index, { title_ar: event.target.value })} /></label>
-            <label className="ar-field"><span>English title <em>{option.title_en.length}/24</em></span><input maxLength={24} placeholder="e.g. I want to book" value={option.title_en} onChange={(event) => setOption(index, { title_en: event.target.value })} /></label>
-            <label className="ar-field"><span>When the customer taps it</span><select value={option.handoff || !option.reply_code ? '' : option.reply_code} onChange={(event) => setOption(index, event.target.value ? { reply_code: event.target.value, handoff: false } : { reply_code: null, handoff: true })}>
-              <option value="">Hand the chat to the team</option>
-              {codes.map(([code, label]) => <option key={code} value={code}>Send quick reply {code} · {label}</option>)}
-            </select></label>
-            <label className="ar-field"><span>Tag the chat with (optional)</span><input maxLength={40} placeholder="e.g. Booking" value={option.tag || ''} onChange={(event) => setOption(index, { tag: event.target.value })} /></label>
-            <details className="ar-more"><summary>Small grey line under the title (optional)</summary>
-              <label className="ar-field"><span>Arabic</span><input dir="rtl" maxLength={72} value={option.description_ar || ''} onChange={(event) => setOption(index, { description_ar: event.target.value })} /></label>
-              <label className="ar-field"><span>English</span><input maxLength={72} value={option.description_en || ''} onChange={(event) => setOption(index, { description_en: event.target.value })} /></label>
-            </details>
-          </>}
-          {selected === 'messages' && <>
-            <div className="ar-editor-detail-head"><h3>Messages</h3></div>
-            <label className="ar-field"><span>Welcome · Arabic</span><textarea dir="rtl" rows={4} value={settings.intro_ar} onChange={(event) => set({ intro_ar: event.target.value })} /></label>
-            <label className="ar-field"><span>Welcome · English</span><textarea rows={4} value={settings.intro_en} onChange={(event) => set({ intro_en: event.target.value })} /></label>
-            <label className="ar-field"><span>Hand-off to team · Arabic</span><textarea dir="rtl" rows={3} value={settings.handoff_ar} onChange={(event) => set({ handoff_ar: event.target.value })} /></label>
-            <label className="ar-field"><span>Hand-off to team · English</span><textarea rows={3} value={settings.handoff_en} onChange={(event) => set({ handoff_en: event.target.value })} /></label>
-          </>}
+      <div className="arf-flow">
+        <section className="arf-node arf-when">
+          <span className="arf-k">When</span>
+          <b>No reply for</b>
+          <select value={settings.delay_seconds} onChange={(event) => set({ delay_seconds: Number(event.target.value) })}>{DELAYS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+          <label className="arf-switch"><span>{settings.enabled ? 'On' : 'Off'}</span><input type="checkbox" role="switch" checked={settings.enabled} onChange={(event) => set({ enabled: event.target.checked })} /></label>
+          <ul className="arf-rules"><li>Not sent when someone from the team replied in the last 24 hours</li><li>At most once every {settings.cooldown_hours} hours per customer</li><li>Never to team or supplier contacts</li></ul>
         </section>
-        <aside className="ar-editor-preview" aria-label="What the customer sees">
-          <div className="auto-reply-preview-head"><strong>Customer sees</strong><div role="tablist"><button type="button" className={ar ? 'selected' : ''} onClick={() => setPreviewLang('ar')}>عربي</button><button type="button" className={!ar ? 'selected' : ''} onClick={() => setPreviewLang('en')}>English</button></div></div>
-          <div className="auto-reply-phone" dir={ar ? 'rtl' : 'ltr'}>
-            <div className="auto-reply-bubble"><p>{ar ? settings.intro_ar : settings.intro_en}</p><div className="auto-reply-bubble-button">☰ {ar ? settings.button_ar : settings.button_en}</div></div>
-            <div className="auto-reply-sheet">
-              {settings.options.map((item, i) => <button type="button" key={item.id} className={`auto-reply-sheet-row${selected === i ? ' selected' : ''}`} onClick={() => setSelected(i)}><div><strong>{(ar ? item.title_ar : item.title_en) || '—'}</strong>{(ar ? item.description_ar : item.description_en) && <span>{ar ? item.description_ar : item.description_en}</span>}</div><i aria-hidden="true" /></button>)}
-            </div>
+        <span className="arf-arrow" aria-hidden="true">→</span>
+        <section className="arf-node arf-gets">
+          <div className="arf-gets-head"><span className="arf-k">Customer gets</span><div className="arf-lang" role="tablist"><button type="button" className={ar ? 'on' : ''} onClick={() => setPreviewLang('ar')}>عربي</button><button type="button" className={!ar ? 'on' : ''} onClick={() => setPreviewLang('en')}>English</button></div></div>
+          <div className="arf-phone" dir={ar ? 'rtl' : 'ltr'}>
+            <div className="arf-bubble"><p>{(ar ? settings.intro_ar : settings.intro_en) || '—'}</p><span>☰ {ar ? settings.button_ar : settings.button_en}</span></div>
+            <div className="arf-sheet">{settings.options.map((item, i) => <button type="button" key={item.id} className={selected === i ? 'on' : ''} onClick={() => setSelected(i)}><span><b>{(ar ? item.title_ar : item.title_en) || '—'}</b>{(ar ? item.description_ar : item.description_en) && <small>{ar ? item.description_ar : item.description_en}</small>}</span><i aria-hidden="true" /></button>)}</div>
           </div>
-        </aside>
+          <button type="button" className={`arf-messages-btn${selected === 'messages' ? ' on' : ''}`} onClick={() => setSelected(selected === 'messages' ? null : 'messages')}>{selected === 'messages' ? 'Done editing messages' : 'Edit welcome & hand-off messages'}</button>
+          {selected === 'messages' && <div className="arf-messages">
+            <label><span>Welcome · Arabic</span><textarea dir="rtl" rows={4} value={settings.intro_ar} onChange={(event) => set({ intro_ar: event.target.value })} /></label>
+            <label><span>Welcome · English</span><textarea rows={4} value={settings.intro_en} onChange={(event) => set({ intro_en: event.target.value })} /></label>
+            <label><span>When a topic goes to the team · Arabic</span><textarea dir="rtl" rows={3} value={settings.handoff_ar} onChange={(event) => set({ handoff_ar: event.target.value })} /></label>
+            <label><span>When a topic goes to the team · English</span><textarea rows={3} value={settings.handoff_en} onChange={(event) => set({ handoff_en: event.target.value })} /></label>
+          </div>}
+        </section>
+        <span className="arf-arrow" aria-hidden="true">→</span>
+        <section className="arf-topics">
+          <span className="arf-k">Topics · {settings.options.length} of 10 · tap one to edit</span>
+          {settings.options.map((item, i) => {
+            const open = selected === i
+            return <div key={item.id} className={`arf-topic${open ? ' open' : ''}`}>
+              <button type="button" className="arf-topic-row" aria-expanded={open} onClick={() => { setSelected(open ? null : i); setConfirmRemove(false) }}>
+                <span className="arf-n">{i + 1}</span>
+                <span className="arf-titles"><b><span dir="rtl">{item.title_ar || 'بدون عنوان'}</span><em>·</em>{item.title_en || 'No title'}</b>{(item.description_en || item.description_ar) && <small>{item.description_en || item.description_ar}</small>}</span>
+                <span className="arf-to" aria-hidden="true">→</span>
+                <span className={`arf-action ${sends(item) ? 'reply' : 'team'}`}>{sends(item) ? '💬 ' : '👤 '}{actionText(item)}</span>
+                {item.tag ? <span className="arf-tag">{item.tag}</span> : <span className="arf-tag none">No tag</span>}
+              </button>
+              {open && <div className="arf-edit">
+                <div className="arf-grid">
+                  <label><span>Arabic title <em>{item.title_ar.length}/24</em></span><input dir="rtl" maxLength={24} placeholder="مثال: أبي أحجز" value={item.title_ar} onChange={(event) => setOption(i, { title_ar: event.target.value })} /></label>
+                  <label><span>English title <em>{item.title_en.length}/24</em></span><input maxLength={24} placeholder="e.g. I want to book" value={item.title_en} onChange={(event) => setOption(i, { title_en: event.target.value })} /></label>
+                </div>
+                <div className="arf-field"><span>When the customer taps it</span>
+                  <div className="arf-seg"><button type="button" className={sends(item) ? 'on' : ''} disabled={!codes.length} onClick={() => setOption(i, { reply_code: item.reply_code || codes[0]?.[0] || null, handoff: false })}>💬 Send a quick reply</button><button type="button" className={!sends(item) ? 'on' : ''} onClick={() => setOption(i, { handoff: true, reply_code: null })}>👤 Hand to the team</button></div>
+                  {sends(item) && <select value={item.reply_code || ''} onChange={(event) => setOption(i, { reply_code: event.target.value, handoff: false })}>{codes.map(([code, label]) => <option key={code} value={code}>{code} · {label}</option>)}</select>}
+                  {!sends(item) && <p className="arf-hint">The customer gets the hand-off message, and the chat stays open and unread for the team.</p>}
+                </div>
+                <div className="arf-grid">
+                  <label><span>Tag the chat with <em>optional</em></span><input maxLength={40} placeholder="e.g. Booking" value={item.tag || ''} onChange={(event) => setOption(i, { tag: event.target.value })} /></label>
+                  <span />
+                </div>
+                <div className="arf-grid">
+                  <label><span>Line under the title · Arabic <em>optional</em></span><input dir="rtl" maxLength={72} value={item.description_ar || ''} onChange={(event) => setOption(i, { description_ar: event.target.value })} /></label>
+                  <label><span>Line under the title · English <em>optional</em></span><input maxLength={72} value={item.description_en || ''} onChange={(event) => setOption(i, { description_en: event.target.value })} /></label>
+                </div>
+                <div className="arf-edit-foot">
+                  <button type="button" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+                  <button type="button" aria-label="Move down" disabled={i === settings.options.length - 1} onClick={() => move(i, 1)}>↓</button>
+                  <button type="button" className="arf-remove" onClick={() => { if (!confirmRemove) { setConfirmRemove(true); return } removeTopic(i) }}>{confirmRemove ? 'Tap again to remove' : 'Remove topic'}</button>
+                </div>
+              </div>}
+            </div>
+          })}
+          {settings.options.length < 10 && <button type="button" className="arf-add" onClick={addTopic}>+ Add topic</button>}
+        </section>
       </div>
     </div>,
     document.body,
