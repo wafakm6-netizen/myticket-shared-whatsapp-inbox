@@ -26,6 +26,14 @@ export function NativeBridge() {
       }) as Navigator['vibrate']
     }
 
+    // The launch screen (same logo as the loading page) stays until the inbox or the sign-in page is on screen,
+    // then fades into it. A fallback hides it after 8 seconds whatever happens.
+    let splashHidden = false
+    const hideSplash = () => { if (splashHidden) return; splashHidden = true; plugins.SplashScreen?.hide?.({ fadeOutDuration: 200 })?.catch?.(() => {}) }
+    if ((window as any).__inboxShown) hideSplash()
+    window.addEventListener('inbox-shown', hideSplash)
+    const splashFallback = window.setTimeout(hideSplash, 8000)
+
     // No pinch zoom in the app, like WhatsApp, and draw under the status bar and home indicator (the CSS pads them).
     const viewport = document.querySelector('meta[name="viewport"]')
     if (viewport) {
@@ -173,7 +181,7 @@ export function NativeBridge() {
     // Re-register when the app comes back to the foreground (e.g. after signing in or allowing notifications in Settings).
     listen(plugins.App, 'appStateChange', (state: { isActive: boolean }) => { if (state?.isActive) registerPush() })
 
-    return () => { observer.disconnect(); document.removeEventListener('click', onClick, true); cleanups.forEach((fn) => fn()) }
+    return () => { window.removeEventListener('inbox-shown', hideSplash); window.clearTimeout(splashFallback); observer.disconnect(); document.removeEventListener('click', onClick, true); cleanups.forEach((fn) => fn()) }
   }, [])
   return null
 }
