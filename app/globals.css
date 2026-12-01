@@ -3524,3 +3524,12 @@ html[data-theme="dark"] .chat-menu button svg{color:#9ca7b5}
 html[data-theme="dark"] .chat-menu button:hover,html[data-theme="dark"] .chat-menu button:focus-visible{background:#1a222b}
 html[data-theme="dark"] .chat-menu-divider{background:#1d2630}
 html[data-theme="dark"] .chat-menu button.chat-menu-danger,html[data-theme="dark"] .chat-menu button.chat-menu-danger svg{color:#ff6b62}
+/* New conversation: contact type (Customer / Vendor / Team), same look as the window's other field labels. */
+.conversation-modal .conversation-form>.new-conversation-type-label{display:block;margin:14px 4px 6px;font-size:13.5px;font-weight:500;color:#7a8799}
+.new-conversation-type{display:flex;gap:8px}
+.new-conversation-type button{flex:1;height:42px;border:1px solid #e3e8ef;border-radius:12px;background:#fff;color:#344866;font:inherit;font-size:14.5px;font-weight:600;cursor:pointer}
+.new-conversation-type button.selected{border-color:#ff5a1f;background:#fff1ea;color:#e64a14}
+.new-conversation-type button:focus-visible{outline:2px solid #ff5a1f;outline-offset:2px}
+html[data-theme="dark"] .conversation-modal .conversation-form>.new-conversation-type-label{color:#9da6b4}
+html[data-theme="dark"] .new-conversation-type button{background:#1a222b;border-color:#253040;color:#c0c8d5}
+html[data-theme="dark"] .new-conversation-type button.selected{background:#3f2318;border-color:#ff5a1f;color:#ff7a45}
