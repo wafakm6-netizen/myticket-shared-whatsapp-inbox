@@ -22,6 +22,8 @@ export async function POST(request: NextRequest) {
   const phone = normalizePhone(body.phone)
   const message = typeof body.message === 'string' ? body.message.trim() : ''
   const template = body.template && typeof body.template.name === 'string' ? body.template : null
+  // Contact type chosen in the New conversation window (Customer / Vendor / Team); left unchanged when not sent.
+  const contactType = typeof body.contactType === 'string' && ['customer', 'supplier', 'team'].includes(body.contactType) ? body.contactType : null
 
   if (!name || !phone || (!message && !template)) {
     return NextResponse.json({ error: 'Name, WhatsApp number, and a first message or approved template are required.' }, { status: 400 })
@@ -40,7 +42,7 @@ export async function POST(request: NextRequest) {
     const supabase = createServerSupabaseClient()
     const { data: contact, error: contactError } = await supabase
       .from('whatsapp_contacts')
-      .upsert({ external_id: phone, display_name: name, phone }, { onConflict: 'external_id' })
+      .upsert({ external_id: phone, display_name: name, phone, ...(contactType ? { contact_type: contactType } : {}) }, { onConflict: 'external_id' })
       .select('id, display_name, phone, contact_type')
       .single()
     if (contactError) throw contactError
@@ -51,6 +53,11 @@ export async function POST(request: NextRequest) {
       .select('id, status, assigned_agent_id')
       .single()
     if (conversationError) throw conversationError
+    // The agent who starts the conversation gets it, unless someone already has this chat.
+    if (!conversation.assigned_agent_id && auth.agent?.id) {
+      const { data: claimed } = await supabase.from('whatsapp_conversations').update({ assigned_agent_id: auth.agent.id }).eq('id', conversation.id).is('assigned_agent_id', null).select('assigned_agent_id').maybeSingle()
+      if (claimed) conversation.assigned_agent_id = claimed.assigned_agent_id
+    }
 
     const outgoing = template
       ? { messaging_product: 'whatsapp', recipient_type: 'individual', to: phone, type: 'template', template: templatePayload(template) }
