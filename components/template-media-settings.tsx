@@ -16,6 +16,7 @@ export function TemplateMediaSettings() {
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
+  const [query, setQuery] = useState('')
 
   useEffect(() => {
     let active = true
@@ -63,12 +64,16 @@ export function TemplateMediaSettings() {
     finally { setBusy('') }
   }
 
+  const needle = query.trim().toLowerCase().replace(/\s+/g, '_')
+  const shown = needle ? names.filter((name) => name.includes(needle) || media[name]?.items.some((item) => item.label.toLowerCase().includes(query.trim().toLowerCase()))) : names
   if (loading) return <p className="template-media-note">Loading templates…</p>
   return <div className="template-media-settings">
     <p className="template-media-note">Files every agent can attach to templates that start with an image or a document. The default is attached automatically. Any agent can save a new one from the template preview.</p>
     {error && <p className="template-error" role="alert">{error}</p>}
+    {names.length > 0 && <input className="template-media-search" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={`Search ${names.length} templates or image names`} aria-label="Search templates" />}
     {names.length === 0 && <p className="template-media-note">None of your approved templates start with an image or a document.</p>}
-    {names.map((name) => {
+    {names.length > 0 && shown.length === 0 && <p className="template-media-note">No templates match.</p>}
+    {shown.map((name) => {
       const list = media[name] ?? { items: [], defaultId: null }
       const kind = kindOf(name)
       return <div key={name} className="template-media-group">
