@@ -3573,3 +3573,24 @@ html[data-theme="dark"] .conversation-modal .modal-actions .new-chat-assignee{co
 html[data-theme="dark"] .conversation-modal .new-chat-form .tpl-search{background:#1a222b}
 html[data-theme="dark"] .conversation-modal .new-chat-form .tpl-preview-pane .tpl-field input{background:#141a21!important}
 html .conversation-modal .new-chat-form .tpl-search input,html[data-theme="dark"] .conversation-modal .new-chat-form .tpl-search input{background:transparent!important;box-shadow:none!important;border:0!important;border-radius:0!important}
+/* New conversation window, sizing: as tall as its content (not a fixed height), narrower; the template list and
+   preview share one moderate height; Cancel and Send are the same height, on one line. */
+@media(min-width:901px){
+ .modal-backdrop .conversation-modal:has(.new-chat-form){width:min(94vw,820px)!important;height:auto!important;max-height:min(92vh,640px)!important}
+ .conversation-modal .new-chat-form .tpl-picker{height:clamp(190px,calc(92vh - 420px),280px);flex:none!important}
+ .conversation-modal .new-chat-form .tpl-picker{grid-template-columns:minmax(0,1fr) 300px!important}
+ .conversation-modal .new-chat-form .tpl-list{min-height:0}
+ .conversation-modal .new-chat-form .tpl-empty{height:100%;box-sizing:border-box;align-content:center}
+}
+.conversation-modal .new-chat-form .new-conversation-type button{height:38px;font-size:14px;border-radius:10px}
+.conversation-modal .new-chat-form .modal-actions{align-items:center!important;gap:10px!important}
+.conversation-modal .new-chat-form .modal-actions button,.conversation-modal .new-chat-form .modal-actions button.send-btn{flex:0 0 auto!important;width:auto!important;min-width:120px!important;height:44px!important;padding:0 22px!important;white-space:nowrap!important;line-height:1!important;font-size:15px!important}
+@media(max-width:600px){
+ .conversation-modal .new-chat-form .modal-actions button,.conversation-modal .new-chat-form .modal-actions button.send-btn{flex:1 1 0!important;min-width:0!important;height:48px!important}
+}
+@media(min-width:901px){.conversation-modal .new-chat-form .tpl-phone{min-height:0!important}}
+.conversation-modal .new-chat-form .new-chat-who input,.conversation-modal .new-chat-form .country-code-control select{font-size:15px!important}
+.conversation-modal .new-chat-form .international-phone-field{align-items:stretch}
+.conversation-modal .new-chat-form .new-chat-who input,.conversation-modal .new-chat-form .country-code-control,.conversation-modal .new-chat-form .international-phone-input{min-height:44px!important;height:44px!important;box-sizing:border-box}
+.conversation-modal .new-chat-form .international-phone-input input{height:100%!important;min-height:0!important}
+.conversation-modal .new-chat-form .tpl-preview-pane>*{flex-shrink:0}
