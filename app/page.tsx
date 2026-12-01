@@ -41,6 +41,21 @@ function EmojiArtwork({ emoji }: { emoji: string }) {
 }
 
 // Rich-text composer: emoji images are visual only; outgoing messages remain Unicode text.
+// A file pasted from the clipboard (a screenshot, a copied image or a copied file). Safari and the iOS app often
+// leave clipboardData.files empty and only list the image under items, so both are checked.
+function clipboardFile(data: DataTransfer | null): File | null {
+  if (!data) return null
+  let file: File | null = data.files?.length ? data.files[0] : null
+  if (!file) for (const item of Array.from(data.items ?? [])) { if (item.kind === 'file' && (file = item.getAsFile())) break }
+  if (!file) return null
+  // Screenshots arrive as "image.png" or with no name; give them a readable, unique one.
+  if (!file.name || file.name === 'image.png') {
+    const extension = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg')
+    return new File([file], `pasted-image-${new Date().toISOString().replace(/[:.]/g, '-')}.${extension}`, { type: file.type })
+  }
+  return file
+}
+
 function EmojiComposer({ value, onChange, onSend, onFile, editorRef, placeholder = 'Type a message...' }: { value: string; onChange: (value: string) => void; onSend: () => void; onFile?: (file: File) => void; editorRef: RefObject<HTMLDivElement | null>; placeholder?: string }) {
   const read = (root: HTMLElement) => {
     let result = ''
@@ -84,7 +99,7 @@ function EmojiComposer({ value, onChange, onSend, onFile, editorRef, placeholder
     if (root && read(root) !== value) render(root, value)
   }, [value, editorRef])
   const sync = () => { if (editorRef.current) onChange(read(editorRef.current)) }
-  return <div ref={editorRef} className="emoji-composer-editor" dir="auto" role="textbox" aria-label="Message" aria-multiline="true" contentEditable suppressContentEditableWarning data-placeholder={placeholder} onInput={sync} onPaste={event => { event.preventDefault(); const file = event.clipboardData.files?.[0]; if (file && onFile) { onFile(file); return } const text = event.clipboardData.getData('text/plain'); document.execCommand('insertText', false, text) }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); onSend() } }} />
+  return <div ref={editorRef} className="emoji-composer-editor" dir="auto" role="textbox" aria-label="Message" aria-multiline="true" contentEditable suppressContentEditableWarning data-placeholder={placeholder} onInput={sync} onPaste={event => { event.preventDefault(); const file = clipboardFile(event.clipboardData); if (file && onFile) { event.stopPropagation(); onFile(file); return } const text = event.clipboardData.getData('text/plain'); document.execCommand('insertText', false, text) }} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); onSend() } }} />
 }
 
 type Status = 'open' | 'pending' | 'closed'
@@ -689,6 +704,21 @@ export default function Page() {
 
   const [activeNav, setActiveNav] = useState<'inbox' | 'team' | 'replies' | 'tags'>('inbox')
   const [attachment, setAttachment] = useState<File | null>(null)
+  // Paste an image anywhere in an open chat (not only inside the message box) to attach it.
+  useEffect(() => {
+    const onPaste = (event: ClipboardEvent) => {
+      if (event.defaultPrevented || !chatPaneRef.current) return
+      const target = event.target as HTMLElement | null
+      if (target?.closest('input, textarea, [contenteditable="true"], [contenteditable=""], .modal-backdrop')) return
+      if (!chatPaneRef.current.querySelector('.composer')) return
+      const file = clipboardFile(event.clipboardData)
+      if (!file) return
+      event.preventDefault()
+      setAttachment(file)
+    }
+    document.addEventListener('paste', onPaste)
+    return () => document.removeEventListener('paste', onPaste)
+  }, [])
   const [attachmentPreviewUrl, setAttachmentPreviewUrl] = useState<string | null>(null)
   useEffect(() => {
     if (!attachment || !attachment.type.startsWith('image/')) { setAttachmentPreviewUrl(null); return }
