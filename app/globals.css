@@ -3477,3 +3477,50 @@ html[data-native-boot] .auth-loading-shell,html[data-native-boot] .native-only-l
 .contact-call-link:active{opacity:.7}
 html[data-theme="dark"] .app-shell .chat-pane .chat-actions .chat-call-btn{color:#c0c8d5}
 html[data-theme="dark"] .contact-call-link{background:#3f2318;color:#ff7a45}
+/* Chat header (option A): status and owner under the name; call, follow up, status picker and ⋯ on the right.
+   On phones (≤600px) only call and ⋯ show; ⋯ then also holds follow up and status. Delete lives in ⋯. */
+.chat-person p.chat-subline{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;color:#5f6f84}
+.chat-subline>span:last-child{overflow:hidden;text-overflow:ellipsis}
+.chat-subline-status{display:inline-flex;align-items:center;gap:5px;font-weight:600}
+.chat-subline-status i,.chat-status-btn i,.chat-menu-dot{width:7px;height:7px;border-radius:999px;background:#9aa8b6;flex:none;display:inline-block}
+.chat-subline-status.open,.chat-status-btn.open{color:#1f7a55}.chat-subline-status.open i,.chat-status-btn.open i,.chat-menu-dot.open{background:#2fa36b}
+.chat-subline-status.pending,.chat-status-btn.pending{color:#a2620c}.chat-subline-status.pending i,.chat-status-btn.pending i,.chat-menu-dot.pending{background:#e2a342}
+.chat-subline-status.closed,.chat-status-btn.closed{color:#5f6f84}
+.chat-subline-sep{color:#b5bfcc}
+.chat-menu-wrap{position:relative;display:inline-flex}
+.app-shell .chat-pane .chat-actions .chat-status-btn{height:34px;display:inline-flex;align-items:center;gap:7px;padding:0 12px;border:1px solid #dfe5ec;border-radius:999px;background:#fff;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.app-shell .chat-pane .chat-actions .chat-status-btn.open{border-color:#bfe5d1;background:#f1faf5}
+.app-shell .chat-pane .chat-actions .chat-status-btn.pending{border-color:#f3d9a8;background:#fdf7ec}
+.app-shell .chat-pane .chat-actions .chat-more-btn,.app-shell .chat-pane .chat-actions .chat-call-btn{border-radius:999px;color:#344866}
+.chat-menu{position:absolute;top:calc(100% + 6px);right:0;z-index:330;min-width:220px;padding:5px;border:1px solid #e6eaf0;border-radius:14px;background:#fff;box-shadow:0 14px 36px rgba(23,39,61,.18);display:flex;flex-direction:column}
+.chat-menu button{display:flex;align-items:center;gap:12px;width:100%;height:42px;padding:0 10px;border:0;border-radius:10px;background:transparent;color:#16243a;font:inherit;font-size:14.5px;text-align:left;cursor:pointer;white-space:nowrap}
+.chat-menu button svg{color:#5f6f84;flex:none}
+.chat-menu button .chat-menu-dot{margin:0 5px}
+.chat-menu button:hover,.chat-menu button:focus-visible{background:#f4f6f9;outline:none}
+.chat-menu .chat-menu-check{margin-left:auto;color:#ff5a1f!important}
+.chat-menu-divider{height:1px;background:#eef1f5;margin:4px 6px}
+.chat-menu button.chat-menu-danger,.chat-menu button.chat-menu-danger svg{color:#c93b35}
+.chat-menu .chat-menu-phone{display:none}
+@media(max-width:600px){
+ .app-shell .chat-pane .chat-actions .chat-status-wrap,.app-shell .chat-pane .chat-actions .follow-up-btn{display:none!important}
+ .chat-menu .chat-menu-phone{display:flex}
+ .app-shell .chat-pane .chat-actions{gap:2px!important}
+ .app-shell .chat-pane .chat-actions .chat-call-btn,.app-shell .chat-pane .chat-actions .chat-more-btn{width:42px!important;height:42px!important}
+ .chat-menu{min-width:236px}
+ .chat-menu button{height:46px;font-size:15.5px}
+}
+html[data-theme="dark"] .chat-person p.chat-subline{color:#9ca7b5}
+html[data-theme="dark"] .chat-subline-status.open,html[data-theme="dark"] .chat-status-btn.open{color:#4cc98d}
+html[data-theme="dark"] .chat-subline-status.pending,html[data-theme="dark"] .chat-status-btn.pending{color:#f0b85a}
+html[data-theme="dark"] .chat-subline-status.closed,html[data-theme="dark"] .chat-status-btn.closed{color:#9ca7b5}
+html[data-theme="dark"] .chat-subline-sep{color:#4a5666}
+html[data-theme="dark"] .app-shell .chat-pane .chat-actions .chat-status-btn{background:#1a222b;border-color:#253040}
+html[data-theme="dark"] .app-shell .chat-pane .chat-actions .chat-status-btn.open{background:#14261d;border-color:#1f4a33}
+html[data-theme="dark"] .app-shell .chat-pane .chat-actions .chat-status-btn.pending{background:#2a2112;border-color:#5a4318}
+html[data-theme="dark"] .app-shell .chat-pane .chat-actions .chat-more-btn,html[data-theme="dark"] .app-shell .chat-pane .chat-actions .chat-call-btn{color:#c0c8d5}
+html[data-theme="dark"] .chat-menu{background:#141a21;border-color:#1d2630;box-shadow:0 14px 36px rgba(0,0,0,.45)}
+html[data-theme="dark"] .chat-menu button{color:#e3e8ef}
+html[data-theme="dark"] .chat-menu button svg{color:#9ca7b5}
+html[data-theme="dark"] .chat-menu button:hover,html[data-theme="dark"] .chat-menu button:focus-visible{background:#1a222b}
+html[data-theme="dark"] .chat-menu-divider{background:#1d2630}
+html[data-theme="dark"] .chat-menu button.chat-menu-danger,html[data-theme="dark"] .chat-menu button.chat-menu-danger svg{color:#ff6b62}

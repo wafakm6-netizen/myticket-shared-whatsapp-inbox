@@ -39,8 +39,10 @@ export function FollowUpChip({ info }: { info: FollowUpInfo }) {
   return <span className={`follow-up-chip ${info.kind}`} title={followUpLabel(info)}>{info.kind === 'waiting' ? '💬' : '⏰'} {followUpLabel(info)}</span>
 }
 
-export function FollowUpButton({ info, busy, onSet, onClear }: { info?: FollowUpInfo; busy: boolean; onSet: (dueAt: Date, note: string) => Promise<boolean>; onClear: () => void }) {
+// openSignal: bump it to open the reminder picker from elsewhere (the phone header's ⋯ menu, where this button is hidden).
+export function FollowUpButton({ info, busy, onSet, onClear, openSignal = 0 }: { info?: FollowUpInfo; busy: boolean; onSet: (dueAt: Date, note: string) => Promise<boolean>; onClear: () => void; openSignal?: number }) {
   const [open, setOpen] = useState(false)
+  useEffect(() => { if (openSignal) setOpen(true) }, [openSignal])
   const [choice, setChoice] = useState<Date | null>(null)
   const [custom, setCustom] = useState('')
   const [note, setNote] = useState('')
