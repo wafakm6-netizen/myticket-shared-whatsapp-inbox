@@ -3661,3 +3661,11 @@ html[data-theme="dark"] .template-media-add{border-color:#3a4656;color:#9ca7b5}
 }
 html[data-theme="dark"] .tpl-media-thumb.is-on{border-color:#ff5a1f;box-shadow:0 0 0 2px rgba(255,90,31,.3)}
 .tpl-media-add>span[aria-hidden]{font-size:26px!important;font-weight:300!important;line-height:1!important;color:inherit!important;margin:0!important}
+/* Workspace settings pages: a button opens Template images as its own page, with a back arrow in the header. */
+.workspace-settings-modal .modal-header{position:relative}
+.modal-backdrop .workspace-settings-modal>.modal-header .workspace-settings-back{position:absolute!important;left:16px!important;right:auto!important;top:14px;width:36px!important;height:36px!important;border:0!important;border-radius:999px!important;background:#fff!important;color:#16243a!important;display:grid;place-items:center}
+.workspace-settings-content .workspace-settings-open-page{display:inline-flex;align-items:center;gap:6px}
+html[data-theme="dark"] .modal-backdrop .workspace-settings-modal>.modal-header .workspace-settings-back{background:#1a222b!important;color:#e3e8ef!important}
+.template-media-search{height:42px;padding:0 14px;border:1px solid #e3e8ef;border-radius:12px;background:#fff;font:inherit;font-size:14.5px;color:#16243a;outline:none}
+.template-media-search:focus{border-color:#ff5a1f}
+html[data-theme="dark"] .template-media-search{background:#141a21;border-color:#253040;color:#e3e8ef}
