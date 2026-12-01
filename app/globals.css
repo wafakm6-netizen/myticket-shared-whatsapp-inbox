@@ -3470,3 +3470,10 @@ html[data-theme="dark"] .follow-up-snooze-menu button{color:#e8edf3!important}ht
 .native-only-loader{display:none!important}
 html[data-native-boot] .inbox-skeleton{display:none!important}
 html[data-native-boot] .auth-loading-shell,html[data-native-boot] .native-only-loader{display:grid!important}
+/* Phone call button (normal call, opens the dialer): chat header and contact details. */
+.app-shell .chat-pane .chat-actions .chat-call-btn{display:grid;place-items:center;text-decoration:none;color:#344866}
+.contact-phone-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.contact-call-link{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:#fff1ea;color:#e64a14;font-size:12px;font-weight:700;text-decoration:none}
+.contact-call-link:active{opacity:.7}
+html[data-theme="dark"] .app-shell .chat-pane .chat-actions .chat-call-btn{color:#c0c8d5}
+html[data-theme="dark"] .contact-call-link{background:#3f2318;color:#ff7a45}
