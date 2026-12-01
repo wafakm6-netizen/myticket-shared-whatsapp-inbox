@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 export type ApprovedTemplate = {
   name: string
@@ -50,6 +50,18 @@ export function WhatsAppTemplatePicker({ onChange, onActiveChange, disabled = fa
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<'all' | 'MARKETING' | 'UTILITY'>('all')
   const [recent, setRecent] = useState<string[]>([])
+  // Team images saved for the chosen template (shared by everyone), and the one attached now:
+  // a saved one by id, or 'own' for a file this agent just uploaded.
+  type TeamItem = { id: string; label: string; fileName: string; kind: 'image' | 'document'; createdBy: string; useCount: number }
+  const [teamMedia, setTeamMedia] = useState<{ items: TeamItem[]; defaultId: string | null } | null>(null)
+  const [teamPick, setTeamPick] = useState<string | null>(null)
+  const [ownPreview, setOwnPreview] = useState('')
+  const [ownFile, setOwnFile] = useState<File | null>(null)
+  const [saveLabel, setSaveLabel] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [savedNote, setSavedNote] = useState('')
+  const mediaToken = useRef(0)
+  const valuesRef = useRef<string[]>([])
   useEffect(() => { try { setRecent(JSON.parse(localStorage.getItem(RECENT_KEY) || '[]')) } catch {} }, [])
   useEffect(() => {
     let active = true
@@ -97,10 +109,60 @@ export function WhatsAppTemplatePicker({ onChange, onActiveChange, disabled = fa
     if (!template || badHeader || (wantsMedia && !media) || slots.some((number) => !entries[number - 1]?.trim())) { onChange(null); return }
     onChange({ name: template.name, languageCode: template.language, parameters: Array.from({ length: Math.max(0, ...slots) }, (_, index) => entries[index]?.trim() || ''), ...(media ? { header: media } : {}) })
   }
+  valuesRef.current = values
+  const teamFileUrl = (template: string, id: string) => `/api/template-media?template=${encodeURIComponent(template)}&file=${encodeURIComponent(id)}`
+  // Attach a saved team file: WhatsApp needs its own media id, which the server reuses or renews.
+  const attachTeamMedia = async (id: string, template = selected) => {
+    if (!template) return
+    const token = mediaToken.current
+    setTeamPick(id); setHeaderMedia(undefined); setUploadError(''); setSavedNote(''); onChange(null); setUploading(true)
+    try {
+      const response = await fetch('/api/template-media', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ template: template.name, id, use: true }) })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || !result.mediaId) throw new Error(result.error || 'Could not attach the image')
+      if (token !== mediaToken.current) return
+      const media: NonNullable<TemplateSelection['header']> = { type: result.kind === 'document' ? 'document' : 'image', id: result.mediaId, ...(result.kind === 'document' ? { filename: result.fileName } : {}) }
+      setHeaderMedia(media)
+      publish(template, valuesRef.current, media)
+    } catch (error) { if (token === mediaToken.current) setUploadError(error instanceof Error ? error.message : 'Could not attach the image') }
+    finally { if (token === mediaToken.current) setUploading(false) }
+  }
+  // A template that starts with an image or document: load the team's files and attach the default one.
+  useEffect(() => {
+    const token = ++mediaToken.current
+    setTeamMedia(null); setTeamPick(null); setOwnFile(null); setSaveLabel(''); setSavedNote('')
+    setOwnPreview((current) => { if (current) URL.revokeObjectURL(current); return '' })
+    if (!selected || !needsMedia) return
+    const template = selected
+    fetch(`/api/template-media?template=${encodeURIComponent(template.name)}`, { cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : null)
+      .then((result) => {
+        if (token !== mediaToken.current || !result) return
+        setTeamMedia({ items: result.items ?? [], defaultId: result.defaultId ?? null })
+        if (result.defaultId) void attachTeamMedia(result.defaultId, template)
+      })
+      .catch(() => {})
+  }, [selectedKey, needsMedia]) // eslint-disable-line react-hooks/exhaustive-deps
+  const saveForTeam = async () => {
+    if (!selected || !ownFile || saving) return
+    setSaving(true); setUploadError('')
+    try {
+      const form = new FormData(); form.append('template', selected.name); form.append('file', ownFile); form.append('label', saveLabel)
+      const response = await fetch('/api/template-media', { method: 'POST', body: form })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || !result.item) throw new Error(result.error || 'Could not save it for the team')
+      setTeamMedia((current) => ({ items: [...(current?.items ?? []), result.item], defaultId: current?.defaultId ?? result.item.id }))
+      setTeamPick(result.item.id); setOwnFile(null)
+      setOwnPreview((current) => { if (current) URL.revokeObjectURL(current); return '' })
+      setSavedNote('Saved for everyone on this template')
+    } catch (error) { setUploadError(error instanceof Error ? error.message : 'Could not save it for the team') }
+    finally { setSaving(false) }
+  }
   const uploadHeader = async (file?: File) => {
-    setHeaderMedia(undefined); onChange(null); setUploadError('')
+    mediaToken.current++
+    setHeaderMedia(undefined); onChange(null); setUploadError(''); setSavedNote('')
     if (!file || !selected) return
-    const valid = headerFormat === 'IMAGE' ? ['image/jpeg', 'image/png', 'image/webp'].includes(file.type) : headerFormat === 'DOCUMENT' ? ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.type) : false
+    const valid = headerFormat === 'IMAGE' ? ['image/jpeg', 'image/png'].includes(file.type) : headerFormat === 'DOCUMENT' ? ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'].includes(file.type) : false
     if (!valid) { setUploadError('Choose a supported file matching this template header.'); return }
     setUploading(true)
     try {
@@ -111,6 +173,8 @@ export function WhatsAppTemplatePicker({ onChange, onActiveChange, disabled = fa
       const media: NonNullable<TemplateSelection['header']> = { type: headerFormat === 'IMAGE' ? 'image' : 'document', id: result.mediaId, ...(headerFormat === 'DOCUMENT' ? { filename: file.name } : {}) }
       setHeaderMedia(media)
       publish(selected, values, media)
+      setTeamPick('own'); setOwnFile(file); setSaveLabel(file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').slice(0, 80))
+      setOwnPreview((current) => { if (current) URL.revokeObjectURL(current); return headerFormat === 'IMAGE' ? URL.createObjectURL(file) : '' })
     } catch (error) { setUploadError(error instanceof Error ? error.message : 'Upload failed') }
     finally { setUploading(false) }
   }
@@ -145,6 +209,8 @@ export function WhatsAppTemplatePicker({ onChange, onActiveChange, disabled = fa
     return <mark key={index} className={value ? 'tpl-var is-filled' : 'tpl-var'}>{value || `{{${match[1]}}}`}</mark>
   })
   const isRecent = (key: string) => recent.includes(key)
+  const pickedTeam = teamPick && teamPick !== 'own' ? teamMedia?.items.find((item) => item.id === teamPick) : undefined
+  const previewImage = headerFormat !== 'IMAGE' ? '' : teamPick === 'own' ? ownPreview : pickedTeam && headerMedia && selected ? teamFileUrl(selected.name, pickedTeam.id) : ''
 
   return <div className="meta-template-picker tpl-picker-wrap"><div className={`tpl-picker ${selected ? 'has-selection' : ''}`}>
     <div className="tpl-list-pane">
@@ -166,14 +232,26 @@ export function WhatsAppTemplatePicker({ onChange, onActiveChange, disabled = fa
         <div className="tpl-preview-head"><button type="button" className="tpl-back" onClick={() => choose('')} aria-label="Back to templates">‹</button><strong>{selectedGroup?.name}</strong>{selectedGroup && selectedGroup.versions.length > 1 && <span className="tpl-langs" role="radiogroup" aria-label="Language">{selectedGroup.versions.map((version) => <button key={version.language} type="button" role="radio" aria-checked={version.language === selected.language} className={version.language === selected.language ? 'is-on' : ''} onClick={() => choose(keyOf(version))}>{languageLabel(version.language)}</button>)}</span>}</div>
         <div className="tpl-phone">
           <div className="tpl-bubble" dir="auto">
-            {needsMedia && <div className={`tpl-bubble-media ${headerMedia ? 'is-ready' : ''}`}>{headerFormat === 'IMAGE' ? '🖼️' : '📄'} {headerMedia ? (headerMedia.filename || 'Attachment ready') : headerFormat === 'IMAGE' ? 'Image' : 'Document'}</div>}
+            {needsMedia && (previewImage ? <img className="tpl-bubble-image" src={previewImage} alt="" /> : <div className={`tpl-bubble-media ${headerMedia ? 'is-ready' : ''}`}>{headerFormat === 'IMAGE' ? '🖼️' : '📄'} {headerMedia ? (headerMedia.filename || pickedTeam?.fileName || 'Attachment ready') : uploading ? 'Attaching…' : headerFormat === 'IMAGE' ? 'Image' : 'Document'}</div>)}
             {headerText && <strong className="tpl-bubble-title">{headerText}</strong>}
             <p>{body ? previewParts : '(No body text)'}</p>
             {footerText && <small className="tpl-bubble-footer">{footerText}</small>}
           </div>
           {buttons.length > 0 && <div className="tpl-bubble-buttons">{buttons.map((label) => <span key={label}>{label}</span>)}</div>}
         </div>
-        {needsMedia && <label className="tpl-field">Attach {headerFormat === 'IMAGE' ? 'image' : 'document'}<input type="file" disabled={disabled || uploading} accept={headerFormat === 'IMAGE' ? 'image/jpeg,image/png,image/webp' : '.pdf,.doc,.docx'} onChange={(event) => void uploadHeader(event.target.files?.[0])}/>{uploading && <small>Uploading attachment…</small>}{uploadError && <span className="template-error">{uploadError}</span>}</label>}
+        {needsMedia && <div className="tpl-media">
+          <div className="tpl-media-head"><span>{headerFormat === 'IMAGE' ? 'Image' : 'Document'}</span>{headerMedia && teamPick && teamPick !== 'own' ? <em className="is-ok">✓ Team {headerFormat === 'IMAGE' ? 'image' : 'file'} attached</em> : headerMedia ? <em className="is-ok">✓ Attached</em> : uploading ? <em>Attaching…</em> : teamMedia && !teamMedia.items.length ? <em>No team {headerFormat === 'IMAGE' ? 'image' : 'file'} yet</em> : null}</div>
+          <div className="tpl-media-row">
+            {teamMedia?.items.map((item) => <button type="button" key={item.id} className={`tpl-media-thumb ${teamPick === item.id ? 'is-on' : ''}`} title={item.label} aria-label={`${item.label}${teamPick === item.id ? ' (attached)' : ''}`} aria-pressed={teamPick === item.id} disabled={disabled || uploading} onClick={() => void attachTeamMedia(item.id)}>{item.kind === 'image' ? <img src={teamFileUrl(selected.name, item.id)} alt="" loading="lazy" /> : <span className="tpl-media-doc">PDF</span>}</button>)}
+            {teamPick === 'own' && <span className="tpl-media-thumb is-on" title={ownFile?.name}>{ownPreview ? <img src={ownPreview} alt="" /> : <span className="tpl-media-doc">PDF</span>}</span>}
+            <label className="tpl-media-add" title={`Upload ${headerFormat === 'IMAGE' ? 'an image' : 'a document'}`}><span aria-hidden="true">+</span><span className="sr-only">Upload {headerFormat === 'IMAGE' ? 'an image' : 'a document'}</span><input type="file" disabled={disabled || uploading} accept={headerFormat === 'IMAGE' ? 'image/jpeg,image/png' : '.pdf,.doc,.docx'} onChange={(event) => { void uploadHeader(event.target.files?.[0]); event.target.value = '' }}/></label>
+          </div>
+          {pickedTeam && <small className="tpl-media-meta">{pickedTeam.label} · saved by {pickedTeam.createdBy}{pickedTeam.useCount ? ` · used ${pickedTeam.useCount}×` : ''}</small>}
+          {teamPick === 'own' && ownFile && headerMedia && <div className="tpl-media-save"><input dir="auto" value={saveLabel} maxLength={80} onChange={(event) => setSaveLabel(event.target.value)} placeholder="Name, e.g. December coupons" aria-label="Name for the team" /><button type="button" disabled={saving || (headerFormat === 'DOCUMENT' && ownFile.type !== 'application/pdf')} onClick={() => void saveForTeam()}>{saving ? 'Saving…' : 'Save for everyone'}</button></div>}
+          {savedNote && <small className="tpl-media-meta is-ok">✓ {savedNote}</small>}
+          {uploading && !teamPick && <small>Uploading…</small>}
+          {uploadError && <span className="template-error">{uploadError}</span>}
+        </div>}
         {unsupported && <p className="template-error">This template uses an unsupported header format.</p>}
         {indices.map((number) => <label key={number} className="tpl-field"><span>Blank {`{{${number}}}`}</span><input dir="auto" disabled={disabled || unsupported} value={values[number - 1] || ''} onChange={(event) => setParameter(number - 1, event.target.value)} placeholder={`Fill in {{${number}}}`} /></label>)}
         <small className="tpl-note">Only approved templates are shown. Meta&apos;s 24-hour messaging rules still apply.</small>
