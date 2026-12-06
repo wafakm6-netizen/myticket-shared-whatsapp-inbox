@@ -47,10 +47,10 @@ function describe(template: ApprovedTemplate) {
   const urlIndex = buttons.findIndex((button) => button.type === 'URL' && /\{\{\s*1\s*\}\}/.test(button.url || ''))
   let unsupported = ''
   if (named) unsupported = 'uses named blanks'
-  else if (header?.format && header.format !== 'TEXT') unsupported = `has a ${header.format.toLowerCase()} header`
+  else if (header?.format && !['TEXT', 'IMAGE', 'DOCUMENT'].includes(header.format)) unsupported = `has a ${header.format.toLowerCase()} header`
   else if (header?.format === 'TEXT' && /\{\{/.test(header.text || '')) unsupported = 'has a blank in its title'
   else if (urlIndex > 0) unsupported = 'its link button is not the first button'
-  return { body, header: header?.format === 'TEXT' ? header.text || '' : '', footer: template.components.find((part) => part.type === 'FOOTER')?.text || '', buttons: buttons.map((b) => b.text || '').filter(Boolean), count, needsButton: urlIndex === 0, unsupported }
+  return { body, header: header?.format === 'TEXT' ? header.text || '' : '', footer: template.components.find((part) => part.type === 'FOOTER')?.text || '', buttons: buttons.map((b) => b.text || '').filter(Boolean), count, needsButton: urlIndex === 0, mediaKind: header?.format === 'IMAGE' ? 'image' as const : header?.format === 'DOCUMENT' ? 'document' as const : null, unsupported }
 }
 
 export function GroupMessage({ onClose, onSent }: { onClose: () => void; onSent: () => void }) {
@@ -70,6 +70,13 @@ export function GroupMessage({ onClose, onSent }: { onClose: () => void; onSent:
   const [templateSearch, setTemplateSearch] = useState('')
   const [fills, setFills] = useState<Fill[]>([])
   const [buttonFill, setButtonFill] = useState<Fill>({ kind: 'text', value: '' })
+  // Templates that start with an image (or PDF): one file for everyone, from the team's saved files or uploaded here.
+  type TeamItem = { id: string; label: string; fileName: string; kind: 'image' | 'document' }
+  const [teamItems, setTeamItems] = useState<TeamItem[] | null>(null)
+  const [media, setMedia] = useState<{ header: { type: 'image' | 'document'; id: string; filename?: string }; preview: string; label: string; pick: string } | null>(null)
+  const [mediaBusy, setMediaBusy] = useState(false)
+  const [mediaError, setMediaError] = useState('')
+  const mediaToken = useRef(0)
   const [previewIndex, setPreviewIndex] = useState(0)
   const [tagOn, setTagOn] = useState(true)
   const [tagName, setTagName] = useState('')
@@ -151,6 +158,45 @@ export function GroupMessage({ onClose, onSent }: { onClose: () => void; onSent:
     // Blank 1 right after a greeting (or any blank 1 when there is a name column) is filled with the name.
     setFills(Array.from({ length: details.count }, (_, index) => index === 0 && nameColumn >= 0 ? { kind: 'column', column: nameColumn } : { kind: 'text', value: '' }))
     setButtonFill({ kind: 'text', value: '' })
+    const token = ++mediaToken.current
+    setMedia(null); setMediaError(''); setTeamItems(null)
+    if (!details.mediaKind) return
+    fetch(`/api/template-media?template=${encodeURIComponent(next.name)}`, { cache: 'no-store' }).then((response) => response.ok ? response.json() : null).then((result) => {
+      if (token !== mediaToken.current) return
+      const items: TeamItem[] = result?.items ?? []
+      setTeamItems(items)
+      const first = result?.defaultId || items[0]?.id
+      if (first) void attachTeam(next.name, items.find((item) => item.id === first) ?? { id: first, label: '', fileName: '', kind: details.mediaKind! })
+    }).catch(() => { if (token === mediaToken.current) setTeamItems([]) })
+  }
+  const teamFileUrl = (name: string, id: string) => `/api/template-media?template=${encodeURIComponent(name)}&file=${encodeURIComponent(id)}`
+  const attachTeam = async (name: string, item: TeamItem) => {
+    const token = mediaToken.current
+    setMediaBusy(true); setMediaError('')
+    try {
+      const response = await fetch('/api/template-media', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ template: name, id: item.id, use: true }) })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || !result.mediaId) throw new Error(result.error || 'Could not attach this file.')
+      if (token !== mediaToken.current) return
+      const kind = result.kind === 'document' ? 'document' : 'image'
+      setMedia({ header: { type: kind, id: String(result.mediaId), ...(kind === 'document' ? { filename: result.fileName || item.fileName } : {}) }, preview: teamFileUrl(name, item.id), label: item.label || item.fileName, pick: item.id })
+    } catch (error) { if (token === mediaToken.current) setMediaError(error instanceof Error ? error.message : 'Could not attach this file.') }
+    finally { if (token === mediaToken.current) setMediaBusy(false) }
+  }
+  const uploadOwn = async (file: File, kind: 'image' | 'document') => {
+    const token = ++mediaToken.current
+    const ok = kind === 'image' ? ['image/jpeg', 'image/png'].includes(file.type) : file.type === 'application/pdf'
+    if (!ok) { setMediaError(kind === 'image' ? 'Use a JPG or PNG image.' : 'Use a PDF file.'); return }
+    setMediaBusy(true); setMediaError('')
+    try {
+      const form = new FormData(); form.append('file', file); form.append('purpose', 'template-header')
+      const response = await fetch('/api/media', { method: 'POST', body: form })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok || !result.mediaId) throw new Error(result.error || 'Upload failed.')
+      if (token !== mediaToken.current) return
+      setMedia({ header: { type: kind, id: String(result.mediaId), ...(kind === 'document' ? { filename: file.name } : {}) }, preview: kind === 'image' ? URL.createObjectURL(file) : '', label: file.name, pick: 'own' })
+    } catch (error) { if (token === mediaToken.current) setMediaError(error instanceof Error ? error.message : 'Upload failed.') }
+    finally { if (token === mediaToken.current) setMediaBusy(false) }
   }
   const valueOf = (fill: Fill, recipient: Recipient) => fill.kind === 'column' ? (recipient.values[fill.column] ?? '').trim() : fill.value.trim()
   const missingFor = (recipient: Recipient) => {
@@ -158,7 +204,8 @@ export function GroupMessage({ onClose, onSent }: { onClose: () => void; onSent:
     if (info?.needsButton && !valueOf(buttonFill, recipient)) missing.push(-1)
     return missing
   }
-  const sendable = ready.filter((r) => !missingFor(r).length)
+  const mediaMissing = Boolean(info?.mediaKind && !media)
+  const sendable = mediaMissing ? [] : ready.filter((r) => !missingFor(r).length)
   const skippedForBlanks = ready.length - sendable.length
   const preview = ready[Math.min(previewIndex, Math.max(0, ready.length - 1))]
   const fillBody = (text: string, recipient?: Recipient) => text.split(/(\{\{\s*\d+\s*\}\})/g).map((part, index) => {
@@ -198,7 +245,7 @@ export function GroupMessage({ onClose, onSent }: { onClose: () => void; onSent:
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               phone: recipient.phone, name: recipient.name, tagId: tagId || undefined,
-              template: { name: template.name, languageCode: template.language, parameters: fills.map((fill) => valueOf(fill, recipient)), ...(info.needsButton ? { buttonUrlSuffix: valueOf(buttonFill, recipient) } : {}) },
+              template: { name: template.name, languageCode: template.language, parameters: fills.map((fill) => valueOf(fill, recipient)), ...(media ? { header: media.header } : {}), ...(info.needsButton ? { buttonUrlSuffix: valueOf(buttonFill, recipient) } : {}) },
             }),
           })
           const payload = await response.json().catch(() => ({}))
@@ -282,14 +329,27 @@ export function GroupMessage({ onClose, onSent }: { onClose: () => void; onSent:
           </>}
           {template && info && <>
             <div className="group-msg-tpl"><div><b>{friendly(template.name)}</b><span className="group-msg-muted">{template.category === 'MARKETING' ? 'Marketing' : 'Utility'} · {langLabel(template.language)}</span></div><button type="button" onClick={() => setTemplateKey('')}>Change</button></div>
+            {info.mediaKind && template && <div className="group-msg-media">
+              <p className="group-msg-label">{info.mediaKind === 'image' ? 'Image' : 'PDF'} for everyone {media ? <em className="ok">✓ Attached</em> : mediaBusy ? <em>Attaching…</em> : null}</p>
+              <div className="group-msg-media-row">
+                {(teamItems ?? []).map((item) => <button type="button" key={item.id} className={media?.pick === item.id ? 'on' : ''} disabled={mediaBusy} onClick={() => void attachTeam(template.name, item)} title={item.label || item.fileName}>
+                  {item.kind === 'image' ? <img src={teamFileUrl(template.name, item.id)} alt="" /> : <span className="doc">PDF</span>}<small>{item.label || item.fileName}</small>
+                </button>)}
+                <label className={`group-msg-media-upload${media?.pick === 'own' ? ' on' : ''}`}>{media?.pick === 'own' && media.preview ? <img src={media.preview} alt="" /> : <span>＋</span>}<small>{media?.pick === 'own' ? media.label : 'Upload'}</small>
+                  <input type="file" accept={info.mediaKind === 'image' ? 'image/jpeg,image/png' : 'application/pdf'} hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadOwn(file, info.mediaKind!); event.target.value = '' }} /></label>
+              </div>
+              {teamItems && !teamItems.length && !media && <p className="group-msg-muted">No team {info.mediaKind === 'image' ? 'image' : 'file'} saved for this template yet. Upload one; everyone in the list gets the same {info.mediaKind === 'image' ? 'image' : 'file'}.</p>}
+              {mediaError && <p className="group-msg-error">{mediaError}</p>}
+            </div>}
             {(info.count > 0 || info.needsButton) && <p className="group-msg-label">Fill the blanks</p>}
             {fills.map((fill, index) => <FillRow key={index} label={`{{${index + 1}}}`} fill={fill} columns={columnCount} columnName={columnName} onChange={(next) => setFills((current) => current.map((f, i) => i === index ? next : f))} />)}
             {info.needsButton && <FillRow label="Link" fill={buttonFill} columns={columnCount} columnName={columnName} onChange={setButtonFill} />}
             {preview && <>
               <p className="group-msg-label">Preview: {preview.name || formatPhone(preview.phone)}</p>
-              <div className="group-msg-wa"><div className="group-msg-bubble" dir="auto">{info.header && <b className="head">{info.header}</b>}<div>{fillBody(info.body, preview)}</div>{info.footer && <small>{info.footer}</small>}{info.buttons.map((b) => <span className="btn" key={b}>{b}</span>)}</div></div>
+              <div className="group-msg-wa"><div className="group-msg-bubble" dir="auto">{info.mediaKind === 'image' && (media?.preview ? <img className="group-msg-bubble-img" src={media.preview} alt="" /> : <span className="group-msg-bubble-img empty">Image</span>)}{info.mediaKind === 'document' && <span className="group-msg-bubble-doc">📄 {media?.label || 'PDF'}</span>}{info.header && <b className="head">{info.header}</b>}<div>{fillBody(info.body, preview)}</div>{info.footer && <small>{info.footer}</small>}{info.buttons.map((b) => <span className="btn" key={b}>{b}</span>)}</div></div>
               <div className="group-msg-pager"><button type="button" disabled={previewIndex <= 0} onClick={() => setPreviewIndex((i) => Math.max(0, i - 1))}>‹</button><span>{Math.min(previewIndex + 1, ready.length)} of {ready.length}</span><button type="button" disabled={previewIndex >= ready.length - 1} onClick={() => setPreviewIndex((i) => Math.min(ready.length - 1, i + 1))}>›</button></div>
             </>}
+            {mediaMissing && <p className="group-msg-warn">Choose or upload the {info.mediaKind === 'image' ? 'image' : 'PDF'} this template starts with.</p>}
             {skippedForBlanks > 0 && <p className="group-msg-warn">{skippedForBlanks} {skippedForBlanks === 1 ? 'person has' : 'people have'} an empty cell for a blank and will be skipped. Use “Same for everyone” to fill it instead.</p>}
           </>}
         </>}
