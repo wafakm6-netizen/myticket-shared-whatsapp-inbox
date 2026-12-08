@@ -27,7 +27,7 @@ Each key belongs to one client, acts as one agent (a row in `whatsapp_agents`, e
 
 1. Create an agent for the client in the inbox (Team), e.g. "myticket.om". Copy its id.
 2. Run `node scripts/create-api-key.mjs myticket-platform <agent-id> messages:send conversations:read notes:write`.
-3. Give the printed key to the client once. Add the printed JSON object to the `INBOX_API_KEYS` array in Vercel (Production) and redeploy.
+3. Give the printed key to the client once. Add the printed JSON object to the `INBOX_API_KEYS` array in Vercel (Production) and redeploy. If `INBOX_API_KEYS` already exists as a secret, add a new variable named `INBOX_API_KEYS_<CLIENT>` (e.g. `INBOX_API_KEYS_MYTICKET`) with the object (or an array of objects) instead; every `INBOX_API_KEYS_*` variable is read.
 
 Only the SHA-256 of each key is stored. To revoke a key, remove its object from `INBOX_API_KEYS` and redeploy.
 
