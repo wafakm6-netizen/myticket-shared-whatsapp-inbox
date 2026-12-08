@@ -10,11 +10,17 @@ import { serviceAgentContext } from '@/lib/api/context'
 export type Scope = 'conversations:read' | 'conversations:write' | 'messages:send' | 'notes:write' | 'agents:read'
 type ApiClient = { name: string; keyHash: string; agentId: string; scopes: Scope[] }
 
+// Keys can also be split over more variables named INBOX_API_KEYS_<anything> (e.g. INBOX_API_KEYS_MYTICKET),
+// so a new client can be added without reading or rewriting a secret value that already holds other keys.
 function configuredClients(): ApiClient[] {
-  try {
-    const parsed = JSON.parse(process.env.INBOX_API_KEYS || '[]')
-    return Array.isArray(parsed) ? parsed.filter((c) => c && typeof c.keyHash === 'string' && typeof c.agentId === 'string' && Array.isArray(c.scopes)) : []
-  } catch { console.error('[api] INBOX_API_KEYS is not valid JSON'); return [] }
+  const names = Object.keys(process.env).filter((name) => name === 'INBOX_API_KEYS' || name.startsWith('INBOX_API_KEYS_'))
+  return names.flatMap((name) => {
+    try {
+      const parsed = JSON.parse(process.env[name] || '[]')
+      const list = Array.isArray(parsed) ? parsed : [parsed]
+      return list.filter((c) => c && typeof c.keyHash === 'string' && typeof c.agentId === 'string' && Array.isArray(c.scopes))
+    } catch { console.error(`[api] ${name} is not valid JSON`); return [] }
+  })
 }
 
 export const apiError = (status: number, error: string) => NextResponse.json({ error }, { status })
