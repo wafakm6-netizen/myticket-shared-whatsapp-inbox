@@ -45,19 +45,30 @@ or by conversation, or as a WhatsApp template (required when the customer has no
 { "conversation_id": "…", "template": { "name": "booking_confirmed", "languageCode": "ar", "parameters": ["محمد", "مهرجان صلالة", "8:00 م"] } }
 ```
 
-`template.parameters` is required for templates (use `[]` when the template has none). Add `template.buttonUrlSuffix` for a template with a URL button (the dynamic part of the link).
+`template.parameters` is required for templates (use `[]` when the template has none). Add `template.buttonUrlSuffix` for a template with a URL button (the dynamic part of the link), and `template.header` for a template that starts with an image or document (see below).
 Optional: `reply_to_message_id`.
 
 Response: `{ "success": true, "metaMessageId": "wamid…", "message": {…} }`. Save `metaMessageId` (the wamid) to match `message.status` events later.
 
-#### Booking confirmation from myticket.om (see "WhatsApp Booking Messages: Tech Team Guide")
+#### Booking confirmation from myticket.om
+
+Four templates (Utility). Each has 7 body values, in this order: customer name, event, date, time, venue, tickets, booking number. Each has a URL button `https://myticket.om/t/{{1}}`: send the part after `/t/` as `buttonUrlSuffix`.
+
+| Template | Language | Starts with |
+|---|---|---|
+| `booking_confirm_app_ar` | `ar` | text only (ticket is in the app) |
+| `booking_confirm_app_en` | `en` | text only (ticket is in the app) |
+| `booking_confirm_pdf_ar` | `ar` | the ticket PDF |
+| `booking_confirm_pdf_en` | `en` | the ticket PDF |
+
+Ticket in the app:
 
 ```json
 POST /api/v1/messages
 {
   "to": "96893943130",
   "template": {
-    "name": "booking_confirmed_ar",
+    "name": "booking_confirm_app_ar",
     "languageCode": "ar",
     "parameters": ["Mohammed Almaashani", "Horse Riding", "10/11/2026", "7:00 PM", "Sifah", "1 × Seat", "MT-2026118-L4N9D"],
     "buttonUrlSuffix": "MT-2026118-L4N9D"
@@ -65,7 +76,29 @@ POST /api/v1/messages
 }
 ```
 
-The reminder is the same with `booking_reminder_ar` / `booking_reminder_en`. Sent this way, the confirmation also appears in the customer's chat in the inbox, so an agent sees it when the customer replies. The booking backend needs no Meta token: only its Inbox API key.
+Ticket PDF attached: add `template.header` with a **public https URL** to that booking's PDF. WhatsApp downloads the file from the URL when the message is sent, so there is no separate upload step.
+
+```json
+POST /api/v1/messages
+{
+  "to": "96893943130",
+  "template": {
+    "name": "booking_confirm_pdf_en",
+    "languageCode": "en",
+    "header": { "type": "document", "link": "https://myticket.om/tickets/8f3k2q9xw7.pdf", "filename": "MT-2026118-L4N9D.pdf" },
+    "parameters": ["Mohammed Almaashani", "Horse Riding", "10/11/2026", "7:00 PM", "Sifah", "1 × Seat", "MT-2026118-L4N9D"],
+    "buttonUrlSuffix": "MT-2026118-L4N9D"
+  }
+}
+```
+
+- The URL must be `https`, open without signing in, and return the PDF itself (`Content-Type: application/pdf`, not a web page or a redirect to a login). Keep it reachable for at least a few minutes after sending.
+- Use an unguessable address per ticket (a long random code, or a signed link that expires after a day or so), not just the booking number.
+- `filename` (optional) is the name the customer sees on the file.
+- WhatsApp's limit for documents is 100 MB.
+- If WhatsApp cannot download the file, the message fails. You get `message.status` = `failed` (see Events), and the message shows as failed in the inbox.
+
+Sent this way, the confirmation also appears in the customer's chat in the inbox, so an agent sees it when the customer replies. The booking backend needs no Meta token: only its Inbox API key.
 
 ### List templates — `GET /templates` (`messages:send`)
 
