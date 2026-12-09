@@ -4,7 +4,7 @@ import { authenticate, asAgent, apiError } from '@/lib/api/service-auth'
 import { POST as send } from '@/app/api/send/route'
 
 // POST /api/v1/messages
-// { to?: "9689xxxxxxx", conversation_id?, text?, template?: { name, languageCode?, parameters?: string[] }, reply_to_message_id? }
+// { to?: "9689xxxxxxx", conversation_id?, text?, template?: { name, languageCode?, parameters?: string[], buttonUrlSuffix?, header?: { type: "document" | "image", link: "https://…", filename? } }, reply_to_message_id? }
 // Sent through the inbox exactly like an agent's message, so the team sees it in the chat.
 // Outside WhatsApp's 24-hour window only an approved template can be sent.
 export async function POST(request: NextRequest) {
