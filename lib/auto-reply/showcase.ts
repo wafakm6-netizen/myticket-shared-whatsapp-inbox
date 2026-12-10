@@ -74,15 +74,25 @@ export async function handleShowcase(supabase: SupabaseClient, conversationId: s
   const { data: outbound } = await supabase.from('whatsapp_messages').select('sender_name, attachment_name').eq('conversation_id', conversationId).eq('direction', 'outbound').gte('created_at', new Date(now - HUMAN_QUIET_MS).toISOString()).limit(20)
   if ((outbound ?? []).some((m: any) => m.sender_name !== SENDER_NAME && m.attachment_name !== 'reaction')) return skip('Someone from the team wrote to this customer in the last 10 minutes', name)
   const optionId = SHOWCASE_PREFIX + product.id
-  const { data: recent, error: recentError } = await supabase.from('whatsapp_auto_reply_log').select('id').eq('conversation_id', conversationId).eq('option_id', optionId).gte('created_at', new Date(now - COOLDOWN_MS).toISOString()).limit(1)
+  // Only replies WhatsApp actually accepted count towards the once-a-day limit
+  // (plus a claim from the last 2 minutes that may still be sending).
+  const { data: recent, error: recentError } = await supabase.from('whatsapp_auto_reply_log').select('created_at').eq('conversation_id', conversationId).eq('option_id', optionId).gte('created_at', new Date(now - COOLDOWN_MS).toISOString())
+    .or(`external_id.not.is.null,created_at.gte.${new Date(now - 2 * 60 * 1000).toISOString()}`).order('created_at', { ascending: false }).limit(1)
   if (recentError) return recordCheck({ text, product: name, result: 'failed', reason: `Auto reply log unavailable: ${recentError.message}` })
-  if (recent?.length) return skip('Already answered about this product in this chat today', name)
+  if (recent?.length) return skip(`Already answered about this product in this chat at ${new Date(recent[0].created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Muscat' })} (once a day per chat)`, name)
   const claim = await supabase.from('whatsapp_auto_reply_log').insert({ conversation_id: conversationId, trigger_external_id: externalId, kind: 'answer', option_id: optionId })
   if (claim.error) return recordCheck({ text, product: name, result: 'failed', reason: `Could not record the reply: ${claim.error.message}` })
   const body = showcaseReply(settings, product, detectLanguage(text))
   const sent = await sendToWhatsApp(phone, { type: 'text', text: { body } })
+    .catch((error: unknown) => ({ ok: false, externalId: null as string | null, error: error instanceof Error ? error.message : String(error) }))
+  if (!sent.ok) {
+    // Free the claim so the next question about this product can try again.
+    await supabase.from('whatsapp_auto_reply_log').delete().eq('trigger_external_id', externalId).eq('kind', 'answer')
+    await storeOutbound(supabase, conversationId, body, sent)
+    return recordCheck({ text, product: name, result: 'failed', reason: `WhatsApp did not send it: ${sent.error || 'unknown error'}` })
+  }
   await supabase.from('whatsapp_auto_reply_log').update({ external_id: sent.externalId }).eq('trigger_external_id', externalId).eq('kind', 'answer')
   await storeOutbound(supabase, conversationId, body, sent)
   if (settings.tag.trim()) await addTag(supabase, conversationId, settings.tag.trim()).catch(() => {})
-  return recordCheck({ text, product: name, result: sent.ok ? 'sent' : 'failed', reason: sent.ok ? 'Reply sent' : `WhatsApp did not send it: ${sent.error || 'unknown error'}` })
+  return recordCheck({ text, product: name, result: 'sent', reason: 'Reply sent' })
 }
