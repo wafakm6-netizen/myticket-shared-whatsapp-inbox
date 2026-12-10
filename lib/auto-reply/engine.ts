@@ -29,7 +29,7 @@ export async function loadAutoReplySettings(supabase: SupabaseClient): Promise<A
 
 const cut = (text: string, max: number) => (text.length > max ? text.slice(0, max - 1) + '…' : text)
 
-async function sendToWhatsApp(to: string, payload: Record<string, unknown>) {
+export async function sendToWhatsApp(to: string, payload: Record<string, unknown>) {
   const token = process.env.WHATSAPP_ACCESS_TOKEN, phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID
   if (!token || !phoneNumberId) throw new Error('WhatsApp Cloud API is not configured.')
   const graph = process.env.META_GRAPH_VERSION ?? 'v23.0'
@@ -42,7 +42,7 @@ async function sendToWhatsApp(to: string, payload: Record<string, unknown>) {
   return { ok: response.ok && !!externalId, externalId, error: result?.error?.message as string | undefined }
 }
 
-async function storeOutbound(supabase: SupabaseClient, conversationId: string, body: string, sent: { ok: boolean; externalId: string | null; error?: string }) {
+export async function storeOutbound(supabase: SupabaseClient, conversationId: string, body: string, sent: { ok: boolean; externalId: string | null; error?: string }) {
   await supabase.from('whatsapp_messages').insert({
     conversation_id: conversationId, external_id: sent.externalId, direction: 'outbound', sender_name: SENDER_NAME, body,
     status: sent.ok ? 'queued' : 'failed', failure_reason: sent.ok ? null : sent.error || 'Meta rejected this message.', sent_at: new Date().toISOString(),
@@ -70,7 +70,7 @@ export async function sendMenu(supabase: SupabaseClient, settings: AutoReplySett
   return sent.ok
 }
 
-async function addTag(supabase: SupabaseClient, conversationId: string, name: string) {
+export async function addTag(supabase: SupabaseClient, conversationId: string, name: string) {
   let { data: tag } = await supabase.from('whatsapp_tags').select('id').ilike('name', name).maybeSingle()
   if (!tag) {
     const created = await supabase.from('whatsapp_tags').insert({ name, color: '#ff5a1f' }).select('id').maybeSingle()

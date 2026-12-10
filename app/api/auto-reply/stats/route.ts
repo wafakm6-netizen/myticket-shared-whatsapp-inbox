@@ -10,10 +10,11 @@ export async function GET() {
   const { data, error } = await createServerSupabaseClient().from('whatsapp_auto_reply_log').select('kind, option_id').gte('created_at', since).limit(10000)
   if (error) return NextResponse.json({ error: 'Stats unavailable.' }, { status: 500 })
   const picks: Record<string, number> = {}
-  let sent = 0, chosen = 0
+  let sent = 0, chosen = 0, comingSoon = 0
   for (const row of data ?? []) {
     if (row.kind === 'menu') sent++
+    else if (row.kind === 'answer' && String(row.option_id || '').startsWith('showcase:')) comingSoon++
     else if (row.kind === 'answer') { chosen++; const id = row.option_id || 'unknown'; picks[id] = (picks[id] ?? 0) + 1 }
   }
-  return NextResponse.json({ days: 7, sent, chosen, picks })
+  return NextResponse.json({ days: 7, sent, chosen, picks, comingSoon })
 }

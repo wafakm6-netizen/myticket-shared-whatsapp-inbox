@@ -3683,3 +3683,27 @@ html[data-theme="dark"] .template-media-search{background:#141a21;border-color:#
 html[data-theme="dark"] .group-msg-media-row>button,html[data-theme="dark"] .group-msg-media-upload{background:#1a222b;border-color:#253040;color:#9ba7b5}
 html[data-theme="dark"] .group-msg-media-row>button.on,html[data-theme="dark"] .group-msg-media-upload.on{background:#2a1c15;border-color:#ff5a1f}
 html[data-theme="dark"] .group-msg-media-row .doc,html[data-theme="dark"] .group-msg-media-upload>span,html[data-theme="dark"] .group-msg-bubble-img.empty,html[data-theme="dark"] .group-msg-bubble-doc{background:#141a21}
+/* Coming-soon products (auto reply for products shown on myticket.om but not bookable yet) */
+.scs{display:flex;flex-direction:column;gap:12px}
+.scs-chips{display:flex;flex-wrap:wrap;gap:6px}
+.scs-chips span{padding:3px 9px;border-radius:8px;background:#fff1ea;color:#c2410c;font-size:12.5px;font-weight:600}
+.scs-chips span.off{background:#f2f4f7;color:#8a97a8;text-decoration:line-through}
+.scs-editor .scs-body{flex:1;min-height:0;overflow:auto;display:flex;align-items:flex-start;gap:20px;padding:20px;background:#f2f4f7}
+.scs-side{width:340px;flex:0 0 340px}
+.scs-field{display:grid;gap:5px}
+.scs-field span{display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:#52657e}
+.scs-field em{font-style:normal;font-weight:500;color:#9aa6b5}
+.scs-field textarea,.scs-field input,.scs-try input{width:100%;border:1px solid #dfe5ec;border-radius:11px;background:#fff;color:#16243a;font-size:14px;font-family:inherit;box-sizing:border-box;padding:10px 12px;line-height:1.5;resize:vertical}
+.scs-try{display:grid;gap:8px;padding-top:10px;border-top:1px solid #eef1f5}
+.scs-try-out{padding:10px 12px;border-radius:12px;background:#e8f6ee}
+.scs-try-out b{color:#166534;font-size:13px}.scs-try-out p{margin:6px 0 0;font-size:13px;line-height:1.5;white-space:pre-wrap;color:#16243a}
+.scs-list{min-width:0}
+.scs-row{grid-template-columns:28px minmax(0,1fr) auto!important}
+.arf-edit>label{display:grid;gap:0}
+@media(max-width:1000px){.scs-editor .scs-body{flex-direction:column;align-items:stretch}.scs-side{width:auto;flex:none}}
+@media(max-width:600px){.scs-editor .scs-body{padding:12px}.scs-row{grid-template-columns:26px minmax(0,1fr)!important}.scs-row .arf-action{grid-column:2;justify-self:start}}
+html[data-theme="dark"] .scs-chips span{background:#2a1c15;color:#ff9d75}html[data-theme="dark"] .scs-chips span.off{background:#1d252f;color:#6b7a8d}
+html[data-theme="dark"] .scs-editor .scs-body{background:#0f141a}
+html[data-theme="dark"] .scs-field textarea,html[data-theme="dark"] .scs-field input,html[data-theme="dark"] .scs-try input{background:#1a222b;border-color:#253040;color:#e8edf3}
+html[data-theme="dark"] .scs-try{border-color:#1d252f}html[data-theme="dark"] .scs-try-out{background:#12301f}html[data-theme="dark"] .scs-try-out p{color:#e8edf3}
+.arf-edit .arf-switch input{width:42px!important;height:24px!important;padding:0!important;border:0!important;border-radius:24px!important;flex:0 0 42px}

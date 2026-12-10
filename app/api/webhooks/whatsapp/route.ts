@@ -6,6 +6,7 @@ import { notifyFirstInbound } from '@/lib/notifications/deliver'
 import { emitEvent } from '@/lib/api/events'
 import { broadcastInboxChange } from '@/lib/realtime/broadcast'
 import { handleMenuChoice, MENU_PREFIX } from '@/lib/auto-reply/engine'
+import { handleShowcase } from '@/lib/auto-reply/showcase'
 
 function verifyMetaSignature(rawBody: string, signature: string | null) {
   const appSecret = process.env.META_APP_SECRET
@@ -102,6 +103,9 @@ export async function POST(request: NextRequest) {
         // A tap on the auto-reply menu: answer it right after the webhook has replied to Meta.
         { const choiceId = item.interactive?.list_reply?.id
           if (item.type === 'interactive' && typeof choiceId === 'string' && choiceId.startsWith(MENU_PREFIX)) { const conversationId = conversation.id; after(() => handleMenuChoice(supabase, conversationId, phone, choiceId, item.id).catch((error) => console.error('[auto-reply] choice failed', error))) } }
+        // A question about a product that is shown on myticket.om but not bookable yet: answer it at once ("coming soon").
+        { const text = item.type === 'text' && typeof item.text?.body === 'string' ? item.text.body : ''
+          if (text) { const conversationId = conversation.id; const messageId = item.id; after(() => handleShowcase(supabase, conversationId, phone, text, messageId).catch((error) => console.error('[auto-reply] coming-soon reply failed', error))) } }
         // Keep a permanent copy of the media (WhatsApp deletes it after ~30 days); runs after the webhook has answered.
         if (typeof media?.id === 'string') { const mediaId = media.id; after(async () => { await getMedia(mediaId) }) }
         // Tell API clients (myticket.om, the AI assistant) about the new message, after the webhook has answered.
