@@ -3707,3 +3707,14 @@ html[data-theme="dark"] .scs-editor .scs-body{background:#0f141a}
 html[data-theme="dark"] .scs-field textarea,html[data-theme="dark"] .scs-field input,html[data-theme="dark"] .scs-try input{background:#1a222b;border-color:#253040;color:#e8edf3}
 html[data-theme="dark"] .scs-try{border-color:#1d252f}html[data-theme="dark"] .scs-try-out{background:#12301f}html[data-theme="dark"] .scs-try-out p{color:#e8edf3}
 .arf-edit .arf-switch input{width:42px!important;height:24px!important;padding:0!important;border:0!important;border-radius:24px!important;flex:0 0 42px}
+.scs-checks{display:grid;gap:6px;padding:10px 12px;border-radius:12px;background:#f6f7f9}
+.scs-checks-head{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:#344866}
+.scs-checks-head button{border:0;background:transparent;color:#e64a14;font-weight:600;font-size:12.5px;font-family:inherit;cursor:pointer}
+.scs-check{display:flex;gap:8px;align-items:flex-start}
+.scs-check-dot{flex:0 0 8px;height:8px;margin-top:6px;border-radius:50%;background:#9aa6b5}
+.scs-check.sent .scs-check-dot{background:#16a34a}.scs-check.failed .scs-check-dot{background:#dc2626}.scs-check.skipped .scs-check-dot{background:#f59e0b}
+.scs-check-body{min-width:0;display:grid;gap:1px}
+.scs-check-text{font-size:12.5px;color:#16243a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.scs-check small{font-size:11.5px;color:#6b7a8d}.scs-check small b{font-weight:600;color:#344866}
+.scs-check.failed small b{color:#b91c1c}
+html[data-theme="dark"] .scs-checks{background:#1a222b}html[data-theme="dark"] .scs-checks-head{color:#c0c8d5}html[data-theme="dark"] .scs-check-text{color:#e8edf3}html[data-theme="dark"] .scs-check small b{color:#c0c8d5}
