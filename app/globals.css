@@ -3718,3 +3718,42 @@ html[data-theme="dark"] .scs-try{border-color:#1d252f}html[data-theme="dark"] .s
 .scs-check small{font-size:11.5px;color:#6b7a8d}.scs-check small b{font-weight:600;color:#344866}
 .scs-check.failed small b{color:#b91c1c}
 html[data-theme="dark"] .scs-checks{background:#1a222b}html[data-theme="dark"] .scs-checks-head{color:#c0c8d5}html[data-theme="dark"] .scs-check-text{color:#e8edf3}html[data-theme="dark"] .scs-check small b{color:#c0c8d5}
+/* What's new tour */
+.wn-layer{position:fixed;inset:0;z-index:9000;font-family:inherit}
+.wn-dim{position:absolute;inset:0;background:#1a1f2799;backdrop-filter:blur(2px);animation:wn-fade .35s both}
+.wn-ring{position:fixed;border-radius:12px;box-shadow:0 0 0 9999px #1a1f2799;transition:left .45s cubic-bezier(.3,1,.4,1),top .45s cubic-bezier(.3,1,.4,1),width .45s cubic-bezier(.3,1,.4,1),height .45s cubic-bezier(.3,1,.4,1);animation:wn-fade .35s both;pointer-events:none}
+.wn-ring:after{content:'';position:absolute;inset:-6px;border:2px solid #ff5a1f;border-radius:16px;animation:wn-pulse 1.5s ease-out infinite}
+.wn-tip{position:fixed;background:#fff;color:#242424;border-radius:16px;padding:14px 16px 12px;box-shadow:0 18px 48px #0000004a;animation:wn-pop .5s cubic-bezier(.2,1.4,.4,1) both;text-align:right}
+.wn-tip-center{animation-name:wn-pop-center}
+.wn-tip-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.wn-badge{font-size:11px;font-weight:800;color:#e64a14;background:#fff0ea;border-radius:999px;padding:3px 9px}
+.wn-count{font-size:11px;color:#8b95a3}
+.wn-hero{font-size:46px;text-align:center;margin:6px 0 4px;animation:wn-bob 2.4s ease-in-out infinite}
+.wn-title{display:block;font-size:15.5px;line-height:1.45;margin:2px 0 4px}.wn-emoji{margin-inline-end:6px}
+.wn-body{margin:0 0 12px;font-size:13.5px;line-height:1.65;color:#4b5563;white-space:pre-line}
+.wn-actions{display:flex;align-items:center;gap:10px}
+.wn-next{border:0;background:#ff5a1f;color:#fff;font-weight:700;font-size:13.5px;font-family:inherit;border-radius:10px;padding:8px 16px;cursor:pointer}
+.wn-skip{margin-inline-start:auto;border:0;background:transparent;color:#8b95a3;font-size:12.5px;font-family:inherit;cursor:pointer}
+.wn-dots{display:flex;gap:4px}.wn-dots i{width:6px;height:6px;border-radius:9px;background:#e3e3e3;transition:all .3s}.wn-dots i.on{width:16px;background:#ff5a1f}
+.wn-preview-note{display:block;margin-top:8px;font-size:11px;color:#b87518}
+@keyframes wn-fade{from{opacity:0}}
+@keyframes wn-pop{from{opacity:0;transform:scale(.85) translateY(14px)}}
+@keyframes wn-pop-center{from{opacity:0;transform:translate(-50%,-40%) scale(.8)}}
+@keyframes wn-pulse{from{opacity:1;transform:scale(1)}to{opacity:0;transform:scale(1.18)}}
+@keyframes wn-bob{50%{transform:translateY(-5px) rotate(-6deg)}}
+@media (prefers-reduced-motion:reduce){.wn-ring,.wn-ring:after,.wn-tip,.wn-hero,.wn-dim{animation:none;transition:none}}
+html[data-theme="dark"] .wn-tip{background:#161d25;color:#e8edf3}html[data-theme="dark"] .wn-body{color:#aab6c4}html[data-theme="dark"] .wn-badge{background:#2a1c15;color:#ff9d75}html[data-theme="dark"] .wn-dots i{background:#2b3644}html[data-theme="dark"] .wn-dots i.on{background:#ff5a1f}
+/* What's new settings card */
+.wn-card{display:grid;gap:10px;text-align:right}
+.wn-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.wn-list li{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.wn-list-emoji{font-size:20px}.wn-list-text{flex:1;min-width:0;display:grid;gap:2px}.wn-list-text b{font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wn-list-text small{font-size:11px;color:#888}
+.wn-del{color:#c95454}
+.wn-form{display:grid;gap:8px;border:1px solid var(--line);border-radius:12px;padding:12px;background:#fafafa}
+.wn-form label{display:grid;gap:4px;font-size:11.5px;font-weight:700;color:#555}
+.wn-form input,.wn-form textarea,.wn-form select{width:100%;border:1px solid #ddd;border-radius:8px;padding:8px 10px;font-size:13px;font-family:inherit;background:#fff;color:var(--ink);outline:none;resize:vertical}
+.wn-form input:focus,.wn-form textarea:focus,.wn-form select:focus{border-color:#ff5a1f;box-shadow:0 0 0 3px #ff5a1f1c}
+.wn-form-row{display:flex;gap:8px}.wn-grow{flex:1}.wn-emoji-input{width:58px!important;text-align:center;font-size:18px!important}
+.wn-form-actions{display:flex;gap:8px;flex-wrap:wrap}.wn-publish{width:auto!important;padding:0 14px;height:35px}
+.wn-note{margin:0;font-size:12px;color:#238b65}.wn-error{margin:0;font-size:12px;color:#c95454}
+html[data-theme="dark"] .wn-form{background:#0f141a;border-color:#253040}html[data-theme="dark"] .wn-form input,html[data-theme="dark"] .wn-form textarea,html[data-theme="dark"] .wn-form select{background:#1a222b;border-color:#253040;color:#e8edf3}html[data-theme="dark"] .wn-list li{border-color:#253040}
