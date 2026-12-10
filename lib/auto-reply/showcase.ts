@@ -10,7 +10,7 @@ import { SENDER_NAME, addTag, sendToWhatsApp, storeOutbound } from '@/lib/auto-r
 // its Arabic and English name and the other words customers use for it.
 // Saved as JSON in the private media bucket, so no database change is needed.
 // Not sent when someone from the team wrote to the customer this recently, and once per product per chat per day.
-const HUMAN_QUIET_MS = 2 * 3600 * 1000
+const HUMAN_QUIET_MS = 10 * 60 * 1000
 const COOLDOWN_MS = 24 * 3600 * 1000
 
 const BUCKET = 'whatsapp-media'
