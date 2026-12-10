@@ -3,14 +3,14 @@ import { createServerSupabaseClient } from '@/lib/supabase/server'
 import { detectLanguage } from '@/lib/replies/intents'
 import { DEFAULT_SHOWCASE, SHOWCASE_PREFIX, matchShowcase, showcaseReply, type ShowcaseSettings } from '@/lib/auto-reply/showcase-match'
 export * from '@/lib/auto-reply/showcase-match'
-import { SENDER_NAME, addTag, sendToWhatsApp, storeOutbound } from '@/lib/auto-reply/engine'
+import { addTag, sendToWhatsApp, storeOutbound } from '@/lib/auto-reply/engine'
 
 // "Coming soon" products: shown on myticket.om but not bookable yet (no agreement with the supplier). When a customer's
 // message names one of them, WhatsApp answers at once that it isn't available to book yet. No AI: each product has
 // its Arabic and English name and the other words customers use for it.
 // Saved as JSON in the private media bucket, so no database change is needed.
-// Not sent when someone from the team wrote to the customer this recently, and once per product per chat per day.
-const HUMAN_QUIET_MS = 10 * 60 * 1000
+// Sent even when someone from the team is already talking to the customer (the agent may not know the product isn't
+// bookable yet); once per product per chat per day.
 const COOLDOWN_MS = 24 * 3600 * 1000
 
 const BUCKET = 'whatsapp-media'
@@ -71,8 +71,6 @@ export async function handleShowcase(supabase: SupabaseClient, conversationId: s
   const contact: any = Array.isArray((conversation as any)?.whatsapp_contacts) ? (conversation as any).whatsapp_contacts[0] : (conversation as any)?.whatsapp_contacts
   if (['team', 'supplier'].includes(contact?.contact_type)) return skip(`This contact is marked ${contact.contact_type === 'team' ? 'Team' : 'Vendor'}`, name)
   const now = Date.now()
-  const { data: outbound } = await supabase.from('whatsapp_messages').select('sender_name, attachment_name').eq('conversation_id', conversationId).eq('direction', 'outbound').gte('created_at', new Date(now - HUMAN_QUIET_MS).toISOString()).limit(20)
-  if ((outbound ?? []).some((m: any) => m.sender_name !== SENDER_NAME && m.attachment_name !== 'reaction')) return skip('Someone from the team wrote to this customer in the last 10 minutes', name)
   const optionId = SHOWCASE_PREFIX + product.id
   // Only replies WhatsApp actually accepted count towards the once-a-day limit
   // (plus a claim from the last 2 minutes that may still be sending).

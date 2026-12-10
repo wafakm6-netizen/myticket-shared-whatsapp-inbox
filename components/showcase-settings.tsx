@@ -89,7 +89,7 @@ export function ShowcaseSettingsCard({ isAdmin = true }: { isAdmin?: boolean }) 
       <div className="scs-body">
         <section className="arf-node scs-side">
           <label className="arf-switch"><span>{settings.enabled ? 'On' : 'Off'}</span><input type="checkbox" role="switch" checked={settings.enabled} onChange={(event) => set({ enabled: event.target.checked })} /></label>
-          <ul className="arf-rules"><li>Sent right away when a customer’s message names a product below</li><li>Once per product per chat a day</li><li>Not sent if someone from the team wrote to the customer in the last 10 minutes, or to team / supplier contacts</li></ul>
+          <ul className="arf-rules"><li>Sent right away when a customer’s message names a product below</li><li>Once per product per chat a day</li><li>Sent even if someone from the team is already in the chat</li></ul>
           <label className="scs-field"><span>Reply · Arabic</span><textarea dir="rtl" rows={4} value={settings.reply_ar} onChange={(event) => set({ reply_ar: event.target.value })} /></label>
           <label className="scs-field"><span>Reply · English</span><textarea rows={4} value={settings.reply_en} onChange={(event) => set({ reply_en: event.target.value })} /></label>
           <p className="arf-hint">{'{product}'} is replaced by the product’s name in the customer’s language.</p>
