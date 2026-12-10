@@ -18,11 +18,14 @@ export function ShowcaseSettingsCard({ isAdmin = true }: { isAdmin?: boolean }) 
   const [trial, setTrial] = useState('')
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [sent, setSent] = useState<number | null>(null)
+  type Check = { at: string; text: string; product: string | null; result: 'sent' | 'skipped' | 'failed'; reason: string }
+  const [checks, setChecks] = useState<Check[]>([])
+  const loadChecks = () => fetch('/api/auto-reply/showcase', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((payload) => setChecks(payload?.checks ?? [])).catch(() => {})
 
   useEffect(() => {
     fetch('/api/auto-reply/showcase', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((payload) => {
       const value = payload?.settings ?? DEFAULT_SHOWCASE
-      setSettings(value); setSaved(JSON.stringify(value))
+      setSettings(value); setSaved(JSON.stringify(value)); setChecks(payload?.checks ?? [])
     }).catch(() => setError('Coming-soon products are unavailable.'))
     fetch('/api/auto-reply/stats', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((payload) => { if (typeof payload?.comingSoon === 'number') setSent(payload.comingSoon) }).catch(() => {})
   }, [])
@@ -63,6 +66,13 @@ export function ShowcaseSettingsCard({ isAdmin = true }: { isAdmin?: boolean }) 
         <label className="arf-switch"><span>{settings.enabled ? 'On' : 'Off'}</span><input type="checkbox" role="switch" checked={settings.enabled} disabled={busy || !isAdmin} onChange={(event) => void toggle(event.target.checked)} /></label>
       </div>
       {settings.products.length > 0 && <div className="scs-chips">{settings.products.map((item) => <span key={item.id} className={item.enabled ? '' : 'off'}>{item.name_ar || item.name_en}</span>)}</div>}
+      {settings.enabled && <div className="scs-checks">
+        <div className="scs-checks-head"><b>Recent checks</b><button type="button" onClick={() => void loadChecks()}>Refresh</button></div>
+        {checks.length ? checks.slice(0, 6).map((check) => <div key={check.at + check.text} className={`scs-check ${check.result}`}>
+          <span className="scs-check-dot" aria-hidden="true" />
+          <span className="scs-check-body"><span dir="auto" className="scs-check-text">“{check.text}”</span><small>{new Date(check.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{check.product ? ` · ${check.product}` : ''} · <b>{check.reason}</b></small></span>
+        </div>) : <p className="arf-hint">No customer message has been checked since it was turned on. Send a test message from a customer number, then tap Refresh.</p>}
+      </div>}
       {error && !open && <p className="login-error" role="alert">{error}</p>}
       {isAdmin && <button type="button" className="arc-edit" onClick={() => { setOpen(true); setEditing(settings.products.length ? null : null) }}>Edit products</button>}
     </div>

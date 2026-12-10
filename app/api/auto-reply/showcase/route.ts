@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { requireAgent } from '@/lib/auth'
-import { loadShowcase, saveShowcase, type ShowcaseProduct } from '@/lib/auto-reply/showcase'
+import { loadShowcase, loadShowcaseChecks, saveShowcase, type ShowcaseProduct } from '@/lib/auto-reply/showcase'
 
 // "Coming soon" products for the auto reply. Everyone signed in can read them; only admins can change them.
 export async function GET() {
   const auth = await requireAgent(); if (auth.error) return auth.error
-  return NextResponse.json({ settings: await loadShowcase() })
+  const [settings, checks] = await Promise.all([loadShowcase(), loadShowcaseChecks()])
+  return NextResponse.json({ settings, checks })
 }
 
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
