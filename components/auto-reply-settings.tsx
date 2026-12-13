@@ -47,7 +47,7 @@ export function AutoReplySettings() {
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
   }, [replies])
 
-  if (setupNeeded) return <p className="auto-reply-note">To use the auto reply menu, run <code>supabase/migrations/20261121000000_auto_reply_menu.sql</code> once in Supabase → SQL Editor, then open this page again.</p>
+  if (setupNeeded) return <p className="auto-reply-note">To use the auto reply menu, run <code>supabase/migrations/20261213000000_auto_reply_instant.sql</code> once in Supabase → SQL Editor, then open this page again.</p>
   if (!settings) return <p className="auto-reply-note">{error || 'Loading…'}</p>
 
   const dirty = JSON.stringify(settings) !== saved
