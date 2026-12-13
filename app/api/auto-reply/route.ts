@@ -2,13 +2,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServerSupabaseClient } from '@/lib/supabase/server'
 import { requireAgent } from '@/lib/auth'
 import { loadAutoReplySettings, type AutoReplyOption } from '@/lib/auto-reply/engine'
+import { loadChecks } from '@/lib/auto-reply/checks'
 
 // Auto-reply menu settings. Everyone signed in can read them; only admins can change them.
 export async function GET() {
   const auth = await requireAgent(); if (auth.error) return auth.error
   const settings = await loadAutoReplySettings(createServerSupabaseClient())
   if (!settings) return NextResponse.json({ settings: null, setupNeeded: true })
-  return NextResponse.json({ settings })
+  // instantSetupNeeded: the instant-answers migration hasn't run, so the switch can't be saved yet.
+  return NextResponse.json({ settings: { ...settings, instant_answers: settings.instant_answers !== false }, instantSetupNeeded: settings.instant_answers === undefined, checks: await loadChecks('topic') })
 }
 
 const text = (value: unknown, max: number) => (typeof value === 'string' ? value.trim().slice(0, max) : '')
@@ -42,7 +44,11 @@ export async function PUT(request: NextRequest) {
     updated_at: new Date().toISOString(), updated_by: auth.agent.id,
   }
   if (!patch.intro_ar || !patch.intro_en || !patch.handoff_ar || !patch.handoff_en) return NextResponse.json({ error: 'The welcome and hand-off messages are required in both languages.' }, { status: 400 })
+  // Saved only once the instant-answers migration has added the column (before that it counts as on).
+  const current = await loadAutoReplySettings(createServerSupabaseClient())
+  if (current && current.instant_answers !== undefined) (patch as Record<string, unknown>).instant_answers = body.instant_answers !== false
   const { error } = await createServerSupabaseClient().from('whatsapp_auto_reply_settings').update(patch).eq('id', 1)
   if (error) { console.error('[auto-reply] save failed', error); return NextResponse.json({ error: 'Settings could not be saved.' }, { status: 500 }) }
-  return NextResponse.json({ settings: await loadAutoReplySettings(createServerSupabaseClient()) })
+  const saved = await loadAutoReplySettings(createServerSupabaseClient())
+  return NextResponse.json({ settings: saved && { ...saved, instant_answers: saved.instant_answers !== false } })
 }

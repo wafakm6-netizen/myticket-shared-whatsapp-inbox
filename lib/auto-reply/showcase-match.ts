@@ -14,8 +14,17 @@ export const DEFAULT_SHOWCASE: ShowcaseSettings = {
 }
 // Words that identify a product: its names and keywords, folded the same way as the message (أ/إ/ا, ة/ه, ى/ي…).
 const termsOf = (product: ShowcaseProduct) => [product.name_ar, product.name_en, ...product.keywords].map((term) => normalize(term || '')).filter((term) => term.length >= 3)
-// English words match at the start of a word, so "go kart" also finds "go karting".
+// English words match at the start of a word, so "go kart" also finds "go karting" (short words: whole word only).
 const latin = /^[a-z0-9 '&.-]+$/
+const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+// Arabic words match whole words only, so a short keyword can't hit inside an unrelated word. The usual letters
+// written onto a word still count: و/ف, ب/ل/ك, ال (and لل), and endings like ـات ـه ـها ـي ("السبيدواي", "بالسبيدواي",
+// "للسبيدواي" all find "سبيدواي").
+const AR_LETTER = 'a-z0-9\u0621-\u064a\u0671-\u06d3'
+const arabicPattern = (term: string) => {
+  const core = escape(term.startsWith('ال') && term.length > 4 ? term.slice(2) : term)
+  return new RegExp(`(^|[^${AR_LETTER}])(?:و|ف)?(?:لل|(?:ب|ل|ك)?(?:ال)?)${core}(?:ات|ها|هم|نا|ين|ون|ه|ي)?(?=$|[^${AR_LETTER}])`)
+}
 export function matchShowcase(message: string, products: ShowcaseProduct[]): ShowcaseProduct | null {
   const text = normalize(message || '')
   if (!text) return null
@@ -23,7 +32,8 @@ export function matchShowcase(message: string, products: ShowcaseProduct[]): Sho
   for (const product of products) {
     if (!product.enabled) continue
     for (const term of termsOf(product)) {
-      const hit = latin.test(term) ? new RegExp(`(^|[^a-z0-9])${term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`).test(text) : text.includes(term)
+      // Short English words (under 5 letters, like "zoo") must be the whole word (or its plural), so "zookeeper" doesn't count.
+      const hit = latin.test(term) ? new RegExp(`(^|[^a-z0-9])${escape(term)}${term.length < 5 ? '(?:e?s)?(?![a-z0-9])' : ''}`).test(text) : arabicPattern(term).test(text)
       // The longest matching word wins, so "Muscat speedway" beats a shorter word another product shares.
       if (hit && (!best || term.length > best.length)) best = { product, length: term.length }
     }
