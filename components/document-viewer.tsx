@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Minus, Plus, Share, X } from 'lucide-react'
+import { openPdf, releasePdf } from '@/lib/pdf'
 
 // Full-screen document viewer for the iOS app, where links that open a new tab do nothing.
-// PDFs are drawn page by page with pdf.js (pinch, double-tap or +/- to zoom); other files are shown in a frame.
+// PDFs are drawn with pdf.js, a page at a time as you scroll (pinch, double-tap or +/- to zoom); other files are shown
+// in a frame.
 export function DocumentViewer({ url, name, pdf, onClose }: { url: string; name: string; pdf?: boolean; onClose: () => void }) {
   const isPdf = pdf ?? /\.pdf$/i.test(name)
   const [state, setState] = useState<'loading' | 'ready' | 'error'>(isPdf ? 'loading' : 'ready')
@@ -24,47 +26,89 @@ export function DocumentViewer({ url, name, pdf, onClose }: { url: string; name:
     return () => { window.removeEventListener('keydown', onKey); document.documentElement.classList.remove('document-viewer-open') }
   }, [onClose])
 
+  // PDF pages: reuses the PDF the chat's card already opened (lib/pdf.ts) instead of downloading it again. Page 1 is
+  // drawn first; the others only when scrolled near, at screen sharpness, and redrawn sharper after zooming in.
+  const drawRef = useRef<((canvas: HTMLCanvasElement) => Promise<void>) | null>(null)
   useEffect(() => {
     let cancelled = false
+    let observer: IntersectionObserver | null = null
+    let opened = false
     const load = async () => {
       try {
-        const response = await fetch(url)
-        if (!response.ok) throw new Error('unavailable')
-        const data = await response.arrayBuffer()
+        if (!isPdf) {
+          const response = await fetch(url)
+          if (!response.ok) throw new Error('unavailable')
+          const data = await response.arrayBuffer()
+          if (!cancelled) setFile(new File([data], name, { type: response.headers.get('content-type') || 'application/octet-stream' }))
+          return
+        }
+        const opening = openPdf(url)
+        opened = true
+        const { doc } = await opening
         if (cancelled) return
-        setFile(new File([data], name, { type: response.headers.get('content-type') || 'application/octet-stream' }))
-        if (!isPdf) return
-        const pdfjs = await import('pdfjs-dist')
-        pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs'
-        const pdf = await pdfjs.getDocument({ data: new Uint8Array(data) }).promise
-        if (cancelled) return
-        setPageCount(pdf.numPages)
+        setPageCount(doc.numPages)
+        void doc.getData().then((data) => { if (!cancelled) setFile(new File([data as BlobPart], name, { type: 'application/pdf' })) }).catch(() => {})
         const holder = pagesRef.current
         if (!holder) return
         holder.innerHTML = ''
-        // Sharp up to about 2.5x zoom on a 3x screen without using too much memory.
-        const target = Math.min(2400, (holder.clientWidth || 360) * Math.min(3, window.devicePixelRatio || 1) * 1.6)
-        for (let number = 1; number <= pdf.numPages; number++) {
-          const page = await pdf.getPage(number)
-          if (cancelled) return
-          const base = page.getViewport({ scale: 1 })
-          const viewport = page.getViewport({ scale: target / base.width })
-          const canvas = document.createElement('canvas')
-          canvas.width = Math.round(viewport.width)
-          canvas.height = Math.round(viewport.height)
-          canvas.className = 'document-viewer-page'
-          canvas.style.aspectRatio = `${viewport.width} / ${viewport.height}`
-          holder.appendChild(canvas)
-          await page.render({ canvas, viewport }).promise
-          if (number === 1 && !cancelled) setState('ready')
+        const dpr = Math.min(3, window.devicePixelRatio || 1)
+        const firstBase = (await doc.getPage(1)).getViewport({ scale: 1 })
+        // Draws a page as wide as it is shown (zoom included), into a spare canvas first so nothing flickers.
+        const draw = async (canvas: HTMLCanvasElement) => {
+          const number = Number(canvas.dataset.page)
+          // The pages box already grows with the zoom (its width is set to zoom × 100%).
+          const wanted = Math.min(3200, Math.round((holder.clientWidth || 360) * dpr))
+          if (Number(canvas.dataset.drawn || 0) >= wanted * 0.9 || canvas.dataset.busy) return
+          canvas.dataset.busy = '1'
+          try {
+            const page = await doc.getPage(number)
+            const base = page.getViewport({ scale: 1 })
+            const viewport = page.getViewport({ scale: wanted / base.width })
+            const spare = document.createElement('canvas')
+            spare.width = Math.round(viewport.width); spare.height = Math.round(viewport.height)
+            await page.render({ canvas: spare, viewport }).promise
+            if (cancelled) return
+            canvas.width = spare.width; canvas.height = spare.height
+            canvas.style.aspectRatio = `${base.width} / ${base.height}`
+            canvas.getContext('2d')?.drawImage(spare, 0, 0)
+            canvas.dataset.drawn = String(wanted)
+          } finally { delete canvas.dataset.busy }
         }
+        drawRef.current = draw
+        observer = new IntersectionObserver((entries) => { for (const entry of entries) if (entry.isIntersecting) void draw(entry.target as HTMLCanvasElement) }, { root: scrollRef.current, rootMargin: '100% 0px' })
+        for (let number = 1; number <= doc.numPages; number++) {
+          const canvas = document.createElement('canvas')
+          canvas.className = 'document-viewer-page'
+          canvas.dataset.page = String(number)
+          // Same shape as page 1 until drawn, so the scroll length is right from the start.
+          canvas.style.aspectRatio = `${firstBase.width} / ${firstBase.height}`
+          holder.appendChild(canvas)
+          if (number > 1) observer.observe(canvas)
+        }
+        await draw(holder.firstElementChild as HTMLCanvasElement)
+        if (!cancelled) setState('ready')
       } catch {
         if (!cancelled) setState('error')
       }
     }
     void load()
-    return () => { cancelled = true }
+    return () => { cancelled = true; observer?.disconnect(); drawRef.current = null; if (opened) releasePdf(url) }
   }, [url, name, isPdf])
+
+  // After zooming in, redraw the pages on screen sharper (waits until the zoom settles).
+  useEffect(() => {
+    if (!isPdf || zoom <= 1) return
+    const timer = window.setTimeout(() => {
+      const scroller = scrollRef.current, draw = drawRef.current
+      if (!scroller || !draw) return
+      const view = scroller.getBoundingClientRect()
+      for (const canvas of scroller.querySelectorAll<HTMLCanvasElement>('canvas.document-viewer-page')) {
+        const rect = canvas.getBoundingClientRect()
+        if (rect.bottom > view.top - view.height && rect.top < view.bottom + view.height) void draw(canvas)
+      }
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [zoom, isPdf])
 
   // Pinch to zoom (the app itself is not zoomable) and double-tap to toggle 1x / 2x, keeping the touched point in place.
   useEffect(() => {

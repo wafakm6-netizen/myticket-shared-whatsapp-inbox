@@ -427,7 +427,7 @@ html[data-theme="dark"] .app-shell .swipe-reply-icon.ready{background:#ff5a36;co
 html[data-theme="dark"] .app-shell .document-card{background:rgba(28,41,64,.05);color:inherit!important}
 html[data-theme="dark"] .app-shell .document-preview{background:#141a21;border-bottom:1px solid rgba(28,41,64,.08)}
 html[data-theme="dark"] .app-shell .document-preview.loading{background:linear-gradient(90deg,#1a222b 0%,#161d25 50%,#1a222b 100%)}
-html[data-theme="dark"] .app-shell .document-icon{color:#fff}
+html[data-theme="dark"] .app-shell .document-glyph-page{fill:#e8ecf1;stroke:#3a4553}html[data-theme="dark"] .app-shell .document-glyph-fold{fill:#c9d1db;stroke:#3a4553}
 html[data-theme="dark"] .app-shell .message-agent .document-card{background:rgba(20,26,33,0.16)}
 html[data-theme="dark"] .app-shell .message-agent .document-preview{border-bottom-color:rgba(20,26,33,0.25)}
 html[data-theme="dark"] .app-shell .composer-mode-toggle>button{border:1px solid #232c38;background:#141a21;color:#b5beca}
