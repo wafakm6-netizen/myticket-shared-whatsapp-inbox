@@ -122,6 +122,11 @@ export async function handleMenuChoice(supabase: SupabaseClient, conversationId:
   // The menu was sent in the customer's language; answer in the same one.
   const { data: menuRow } = await supabase.from('whatsapp_messages').select('body').eq('conversation_id', conversationId).eq('sender_name', SENDER_NAME).order('created_at', { ascending: false }).limit(1).maybeSingle()
   const lang = detectLanguage(menuRow?.body || option.title_ar)
+  // Already answered this topic (typed or tapped) within the cooldown: the answer is just above in the chat, so a
+  // second identical copy is not sent (e.g. the customer typed "how to book?" and then also tapped "I want to book").
+  const { data: answered } = await supabase.from('whatsapp_auto_reply_log').select('id').eq('conversation_id', conversationId).eq('kind', 'answer').not('external_id', 'is', null)
+    .in('option_id', [option.id, TYPED_PREFIX + option.id]).gte('created_at', new Date(Date.now() - settings.cooldown_hours * 3600 * 1000).toISOString()).limit(1)
+  if (answered?.length) { await recordCheck({ source: 'topic', text: `Menu: ${option.title_en}`, product: option.title_en, result: 'skipped', reason: `Already answered this topic in the last ${settings.cooldown_hours} hours` }); return }
   await sendAnswer(supabase, settings, conversationId, phone, { code: option.reply_code, handoff: option.handoff, tag: option.tag, logOptionId: option.id, lang, triggerExternalId: choiceExternalId })
 }
 
