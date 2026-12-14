@@ -4,11 +4,13 @@ import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 
 // Workspace settings → Auto reply menu (admins). The settings card shows the last 7 days (menus sent, what customers
-// picked); "Edit menu" opens a full-screen flow editor: when it sends → what the customer gets → what each topic does
-// (tap a topic to edit it in place). Save is always in the top bar. Starts switched off.
+// picked, typed questions answered) and the last decisions; "Edit menu" opens a full-screen flow editor: when it
+// sends → what the customer gets → what each topic does (tap a topic to edit it in place). Save is always in the top
+// bar. Starts switched off. "Answer typed questions instantly" (on by default) answers each message as it arrives.
 type Option = { id: string; title_ar: string; title_en: string; description_ar?: string | null; description_en?: string | null; reply_code?: string | null; handoff: boolean; tag?: string | null }
-type Settings = { enabled: boolean; delay_seconds: number; cooldown_hours: number; intro_ar: string; intro_en: string; button_ar: string; button_en: string; handoff_ar: string; handoff_en: string; options: Option[] }
+type Settings = { enabled: boolean; instant_answers: boolean; delay_seconds: number; cooldown_hours: number; intro_ar: string; intro_en: string; button_ar: string; button_en: string; handoff_ar: string; handoff_en: string; options: Option[] }
 type Reply = { id: string; title: string }
+type Check = { at: string; text: string; product: string | null; result: 'sent' | 'skipped' | 'failed'; reason: string }
 
 const DELAYS = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [600, '10 minutes']] as const
 
@@ -24,13 +26,17 @@ export function AutoReplySettings() {
   const [previewLang, setPreviewLang] = useState<'ar' | 'en'>('ar')
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
-  const [stats, setStats] = useState<{ sent: number; chosen: number; picks: Record<string, number> } | null>(null)
+  const [stats, setStats] = useState<{ sent: number; chosen: number; picks: Record<string, number>; typed?: number } | null>(null)
+  const [checks, setChecks] = useState<Check[]>([])
+  const [instantSetupNeeded, setInstantSetupNeeded] = useState(false)
+  const loadSettings = (initial: boolean) => fetch('/api/auto-reply', { cache: 'no-store' }).then((r) => r.json()).then((payload) => {
+    if (payload.setupNeeded) { setSetupNeeded(true); return }
+    if (initial) { setSettings(payload.settings); setSaved(JSON.stringify(payload.settings)) }
+    setChecks(payload.checks ?? []); setInstantSetupNeeded(!!payload.instantSetupNeeded)
+  })
 
   useEffect(() => {
-    void fetch('/api/auto-reply', { cache: 'no-store' }).then((r) => r.json()).then((payload) => {
-      if (payload.setupNeeded) { setSetupNeeded(true); return }
-      setSettings(payload.settings); setSaved(JSON.stringify(payload.settings))
-    }).catch(() => setError('Auto reply settings are unavailable.'))
+    void loadSettings(true).catch(() => setError('Auto reply settings are unavailable.'))
     void fetch('/api/auto-reply/stats', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((payload) => payload && setStats(payload)).catch(() => {})
     void fetch('/api/saved-replies', { cache: 'no-store' }).then((r) => r.json()).then((payload) => setReplies(payload.replies ?? [])).catch(() => {})
   }, [])
@@ -41,7 +47,7 @@ export function AutoReplySettings() {
     return [...map.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
   }, [replies])
 
-  if (setupNeeded) return <p className="auto-reply-note">To use the auto reply menu, run <code>supabase/migrations/20261121000000_auto_reply_menu.sql</code> once in Supabase → SQL Editor, then open this page again.</p>
+  if (setupNeeded) return <p className="auto-reply-note">To use the auto reply menu, run <code>supabase/migrations/20261213000000_auto_reply_instant.sql</code> once in Supabase → SQL Editor, then open this page again.</p>
   if (!settings) return <p className="auto-reply-note">{error || 'Loading…'}</p>
 
   const dirty = JSON.stringify(settings) !== saved
@@ -66,6 +72,7 @@ export function AutoReplySettings() {
   }
   // The On/Off switch on the settings page saves only the switch, never half-finished edits.
   const toggle = async (enabled: boolean) => { await save({ ...(JSON.parse(saved) as Settings), enabled }) }
+  const toggleInstant = async (instant_answers: boolean) => { await save({ ...(JSON.parse(saved) as Settings), instant_answers }) }
   const close = () => {
     if (dirty && !confirmDiscard) { setConfirmDiscard(true); return }
     if (dirty) setSettings(JSON.parse(saved))
@@ -89,18 +96,32 @@ export function AutoReplySettings() {
   const summary = (
     <div className="arc">
       <div className="arc-head">
-        <div><span>Sent after {delayLabel} without an answer · {settings.options.length} {settings.options.length === 1 ? 'topic' : 'topics'}</span></div>
+        <div><span>{settings.instant_answers ? 'Answers every message as it arrives' : `Sent after ${delayLabel} without an answer`} · {settings.options.length} {settings.options.length === 1 ? 'topic' : 'topics'}</span></div>
         <label className="arf-switch" title={settings.enabled ? 'On: customers get the menu' : 'Off'}><span>{settings.enabled ? 'On' : 'Off'}</span><input type="checkbox" role="switch" checked={settings.enabled} disabled={busy} onChange={(event) => void toggle(event.target.checked)} /></label>
+      </div>
+      <div className="arc-instant">
+        <label className="arf-switch" title="Typed questions get their topic's quick reply right away; unclear messages get the menu"><span>Answer typed questions instantly</span><input type="checkbox" role="switch" checked={settings.instant_answers} disabled={busy || instantSetupNeeded} onChange={(event) => void toggleInstant(event.target.checked)} /></label>
+        <p className="arf-hint">{instantSetupNeeded
+          ? <>On while the auto reply is on. To be able to switch it off, run <code>supabase/migrations/20261213000000_auto_reply_instant.sql</code> once in Supabase → SQL Editor.</>
+          : settings.instant_answers ? 'A clear question (ticket, price, booking, location, refund…) gets its quick reply at once; a greeting or an unclear message gets the menu at once.' : `Only the menu, after ${delayLabel} without an answer.`}</p>
       </div>
       {stats && <>
         <div className="arc-stats">
           <div><span>Menus sent</span><b>{stats.sent}</b><small>last 7 days</small></div>
           <div><span>Topic chosen</span><b>{stats.chosen}</b><small>{pct(stats.chosen, stats.sent)} of menus</small></div>
           <div><span>Answered automatically</span><b>{answeredAuto}</b><small>{pct(answeredAuto, stats.chosen)} of choices</small></div>
+          {stats.typed !== undefined && <div><span>Typed questions answered</span><b>{stats.typed}</b><small>last 7 days</small></div>}
         </div>
         {stats.chosen > 0 ? <div className="arc-bars"><p>What customers picked</p>{picks.map(({ item, count }) => <div key={item.id} className="arc-bar"><span title={item.title_ar}>{item.title_en || item.title_ar}</span><i><em style={{ width: `${Math.round(count / maxPick * 100)}%` }} className={count === maxPick ? 'top' : ''} /></i><b>{count}</b></div>)}</div>
           : <p className="arc-empty">{settings.enabled ? 'No topic has been chosen in the last 7 days.' : 'Turn it on to start seeing what customers pick.'}</p>}
       </>}
+      {settings.enabled && settings.instant_answers && <div className="scs-checks">
+        <div className="scs-checks-head"><b>Recent checks</b><button type="button" onClick={() => void loadSettings(false).catch(() => {})}>Refresh</button></div>
+        {checks.length ? checks.slice(0, 6).map((check) => <div key={check.at + check.text} className={`scs-check ${check.result}`}>
+          <span className="scs-check-dot" aria-hidden="true" />
+          <span className="scs-check-body"><span dir="auto" className="scs-check-text">“{check.text}”</span><small>{new Date(check.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{check.product ? ` · ${check.product}` : ''} · <b>{check.reason}</b></small></span>
+        </div>) : <p className="arf-hint">{instantSetupNeeded ? 'The list of checks appears once the migration above has run.' : 'No customer message has been checked yet. Send a test message from a customer number, then tap Refresh.'}</p>}
+      </div>}
       {error && !editorOpen && <p className="login-error" role="alert">{error}</p>}
       <button type="button" className="arc-edit" onClick={() => { setEditorOpen(true); setSelected(null) }}>Edit menu</button>
     </div>
@@ -118,10 +139,11 @@ export function AutoReplySettings() {
       <div className="arf-flow">
         <section className="arf-node arf-when">
           <span className="arf-k">When</span>
+          {settings.instant_answers ? <b>A customer writes (answered at once)</b> : <>
           <b>No reply for</b>
-          <select value={settings.delay_seconds} onChange={(event) => set({ delay_seconds: Number(event.target.value) })}>{DELAYS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select>
+          <select value={settings.delay_seconds} onChange={(event) => set({ delay_seconds: Number(event.target.value) })}>{DELAYS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></>}
           <label className="arf-switch"><span>{settings.enabled ? 'On' : 'Off'}</span><input type="checkbox" role="switch" checked={settings.enabled} onChange={(event) => set({ enabled: event.target.checked })} /></label>
-          <ul className="arf-rules"><li>Not sent when someone from the team replied in the last 24 hours</li><li>At most once every {settings.cooldown_hours} hours per customer</li><li>Never to team or supplier contacts</li></ul>
+          <ul className="arf-rules">{settings.instant_answers && <><li>A clear question gets its topic's reply; a greeting or an unclear message gets this menu</li><li>Each topic answered at most once every {settings.cooldown_hours} hours per customer; “thanks” gets nothing</li><li>No menu right after an automatic answer (the customer is replying to it)</li></>}<li>Not sent when someone from the team replied in the last 24 hours</li><li>{settings.instant_answers ? 'The menu' : 'At most'} once every {settings.cooldown_hours} hours per customer</li><li>Never to team or supplier contacts</li></ul>
         </section>
         <span className="arf-arrow" aria-hidden="true">→</span>
         <section className="arf-node arf-gets">

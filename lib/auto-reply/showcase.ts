@@ -4,6 +4,7 @@ import { detectLanguage } from '@/lib/replies/intents'
 import { DEFAULT_SHOWCASE, SHOWCASE_PREFIX, matchShowcase, showcaseReply, type ShowcaseSettings } from '@/lib/auto-reply/showcase-match'
 export * from '@/lib/auto-reply/showcase-match'
 import { addTag, sendToWhatsApp, storeOutbound } from '@/lib/auto-reply/engine'
+import { loadChecks, recordCheck as record, type AutoReplyCheck } from '@/lib/auto-reply/checks'
 
 // "Coming soon" products: shown on myticket.om but not bookable yet (no agreement with the supplier). When a customer's
 // message names one of them, WhatsApp answers at once that it isn't available to book yet. No AI: each product has
@@ -23,7 +24,17 @@ async function bucket() {
 }
 // readError: the saved settings exist but could not be read (so the feature looks off) — shown in the diagnostics.
 let lastReadError = ''
-export async function loadShowcase(): Promise<ShowcaseSettings> {
+// Read once a minute at most (per server instance) instead of on every customer message; saving clears it here,
+// other instances pick the change up within a minute.
+let cached: { at: number; settings: ShowcaseSettings } | null = null
+const CACHE_MS = 60 * 1000
+export async function loadShowcase(fresh = false): Promise<ShowcaseSettings> {
+  if (!fresh && cached && Date.now() - cached.at < CACHE_MS) return cached.settings
+  const settings = await readShowcase()
+  cached = lastReadError ? null : { at: Date.now(), settings }
+  return settings
+}
+async function readShowcase(): Promise<ShowcaseSettings> {
   lastReadError = ''
   try {
     const { data, error } = await (await bucket()).download(PATH)
@@ -34,38 +45,29 @@ export async function loadShowcase(): Promise<ShowcaseSettings> {
 }
 
 // Diagnostics: the last customer messages the coming-soon reply looked at, and what it decided (shown in the settings).
-export type ShowcaseCheck = { at: string; text: string; product: string | null; result: 'sent' | 'skipped' | 'failed'; reason: string }
-const CHECKS_PATH = 'auto-reply/showcase-checks.json'
-export async function loadShowcaseChecks(): Promise<ShowcaseCheck[]> {
-  try {
-    const { data, error } = await (await bucket()).download(CHECKS_PATH)
-    if (error || !data) return []
-    const list = JSON.parse(await data.text())
-    return Array.isArray(list) ? list : []
-  } catch { return [] }
-}
-async function recordCheck(check: Omit<ShowcaseCheck, 'at'>) {
-  try {
-    const list = [{ at: new Date().toISOString(), ...check, text: check.text.slice(0, 90) }, ...(await loadShowcaseChecks())].slice(0, 15)
-    await (await bucket()).upload(CHECKS_PATH, new Blob([JSON.stringify(list)], { type: 'application/json' }), { upsert: true, contentType: 'application/json', cacheControl: '0' })
-  } catch (error) { console.error('[showcase] could not record the check', error) }
-}
+export type ShowcaseCheck = Omit<AutoReplyCheck, 'source'>
+export const loadShowcaseChecks = (): Promise<ShowcaseCheck[]> => loadChecks('coming_soon')
+const recordCheck = (check: Omit<ShowcaseCheck, 'at'>) => record({ source: 'coming_soon', ...check })
 
 export async function saveShowcase(settings: ShowcaseSettings) {
   const { error } = await (await bucket()).upload(PATH, new Blob([JSON.stringify(settings)], { type: 'application/json' }), { upsert: true, contentType: 'application/json', cacheControl: '0' })
   if (error) throw error
+  cached = { at: Date.now(), settings }
 }
 
 // Called by the WhatsApp webhook for every customer text message (after Meta has its answer).
-// Every decision is written to the diagnostics list, so "why didn't it reply?" has an answer in the settings.
-export async function handleShowcase(supabase: SupabaseClient, conversationId: string, phone: string, text: string, externalId: string) {
+// Every decision about a named product is written to the diagnostics list, so "why didn't it reply?" has an answer
+// in the settings. Returns true when the message named a coming-soon product (answered now or earlier today), so the
+// instant topic answer stays out of it.
+export async function handleShowcase(supabase: SupabaseClient, conversationId: string, phone: string, text: string, externalId: string): Promise<boolean> {
   const settings = await loadShowcase()
-  const skip = (reason: string, product: string | null = null) => { console.info('[showcase] skipped:', reason); return recordCheck({ text, product, result: 'skipped', reason }) }
-  if (lastReadError) return recordCheck({ text, product: null, result: 'failed', reason: `Settings could not be read: ${lastReadError}` })
-  if (!settings.enabled) return // off: nothing to record
-  if (!settings.products.some((item) => item.enabled)) return skip('No product is switched on')
+  const done = async (check: Promise<void>) => { await check; return true }
+  const skip = (reason: string, product: string | null = null) => { console.info('[showcase] skipped:', reason); return done(recordCheck({ text, product, result: 'skipped', reason })) }
+  if (lastReadError) { await recordCheck({ text, product: null, result: 'failed', reason: `Settings could not be read: ${lastReadError}` }); return false }
+  if (!settings.enabled) return false // off: nothing to record
+  if (!settings.products.some((item) => item.enabled)) { await recordCheck({ text, product: null, result: 'skipped', reason: 'No product is switched on' }); return false }
   const product = matchShowcase(text, settings.products)
-  if (!product) return skip('No product name or keyword in the message')
+  if (!product) { await recordCheck({ text, product: null, result: 'skipped', reason: 'No product name or keyword in the message' }); return false }
   const name = product.name_ar || product.name_en
   const { data: conversation } = await supabase.from('whatsapp_conversations').select('whatsapp_contacts(contact_type)').eq('id', conversationId).maybeSingle()
   const contact: any = Array.isArray((conversation as any)?.whatsapp_contacts) ? (conversation as any).whatsapp_contacts[0] : (conversation as any)?.whatsapp_contacts
@@ -76,10 +78,10 @@ export async function handleShowcase(supabase: SupabaseClient, conversationId: s
   // (plus a claim from the last 2 minutes that may still be sending).
   const { data: recent, error: recentError } = await supabase.from('whatsapp_auto_reply_log').select('created_at').eq('conversation_id', conversationId).eq('option_id', optionId).gte('created_at', new Date(now - COOLDOWN_MS).toISOString())
     .or(`external_id.not.is.null,created_at.gte.${new Date(now - 2 * 60 * 1000).toISOString()}`).order('created_at', { ascending: false }).limit(1)
-  if (recentError) return recordCheck({ text, product: name, result: 'failed', reason: `Auto reply log unavailable: ${recentError.message}` })
+  if (recentError) return done(recordCheck({ text, product: name, result: 'failed', reason: `Auto reply log unavailable: ${recentError.message}` }))
   if (recent?.length) return skip(`Already answered about this product in this chat at ${new Date(recent[0].created_at).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Muscat' })} (once a day per chat)`, name)
   const claim = await supabase.from('whatsapp_auto_reply_log').insert({ conversation_id: conversationId, trigger_external_id: externalId, kind: 'answer', option_id: optionId })
-  if (claim.error) return recordCheck({ text, product: name, result: 'failed', reason: `Could not record the reply: ${claim.error.message}` })
+  if (claim.error) return done(recordCheck({ text, product: name, result: 'failed', reason: `Could not record the reply: ${claim.error.message}` }))
   const body = showcaseReply(settings, product, detectLanguage(text))
   const sent = await sendToWhatsApp(phone, { type: 'text', text: { body } })
     .catch((error: unknown) => ({ ok: false, externalId: null as string | null, error: error instanceof Error ? error.message : String(error) }))
@@ -87,10 +89,10 @@ export async function handleShowcase(supabase: SupabaseClient, conversationId: s
     // Free the claim so the next question about this product can try again.
     await supabase.from('whatsapp_auto_reply_log').delete().eq('trigger_external_id', externalId).eq('kind', 'answer')
     await storeOutbound(supabase, conversationId, body, sent)
-    return recordCheck({ text, product: name, result: 'failed', reason: `WhatsApp did not send it: ${sent.error || 'unknown error'}` })
+    return done(recordCheck({ text, product: name, result: 'failed', reason: `WhatsApp did not send it: ${sent.error || 'unknown error'}` }))
   }
   await supabase.from('whatsapp_auto_reply_log').update({ external_id: sent.externalId }).eq('trigger_external_id', externalId).eq('kind', 'answer')
   await storeOutbound(supabase, conversationId, body, sent)
   if (settings.tag.trim()) await addTag(supabase, conversationId, settings.tag.trim()).catch(() => {})
-  return recordCheck({ text, product: name, result: 'sent', reason: 'Reply sent' })
+  return done(recordCheck({ text, product: name, result: 'sent', reason: 'Reply sent' }))
 }
