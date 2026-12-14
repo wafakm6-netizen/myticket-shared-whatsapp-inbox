@@ -11,6 +11,7 @@ import { SmartReplyBar } from '@/components/smart-reply-bar'
 import { QuickReplyList, parseReplyTitle } from '@/components/quick-reply-list'
 import { ZoomableImage } from '@/components/zoomable-image'
 import { DocumentViewer } from '@/components/document-viewer'
+import { cachedThumb, pdfThumb, type PdfThumb } from '@/lib/pdf'
 import { GroupMessage } from '@/components/group-message'
 import { FollowUpButton, FollowUpChip, FollowUpStrip, type FollowUpInfo } from '@/components/follow-up'
 import { openRow, waitingSince, type FollowUpRow } from '@/lib/follow-ups'
@@ -280,6 +281,16 @@ function documentKind(name: string) {
   if (['zip', 'rar', '7z'].includes(ext)) return { ext, label: 'ZIP', color: '#6b6f7a' }
   return { ext, label: (ext || 'FILE').slice(0, 4).toUpperCase(), color: '#6b7a90' }
 }
+// The file-type icon on document cards: a white page with a folded corner and a small coloured type label
+// (PDF, DOC, XLS…), like a file in Finder or Google Drive. Page and fold colours follow the bubble (globals.css).
+function FileGlyph({ kind }: { kind: ReturnType<typeof documentKind> }) {
+  return <svg className="document-glyph" width="34" height="42" viewBox="0 0 34 42" aria-hidden="true">
+    <path className="document-glyph-page" d="M4 1h18l11 11v26a3 3 0 0 1-3 3H4a3 3 0 0 1-3-3V4a3 3 0 0 1 3-3z" />
+    <path className="document-glyph-fold" d="M22 1v8a3 3 0 0 0 3 3h8" />
+    <rect x="1" y="26" width="25" height="11" rx="2.5" fill={kind.color} />
+    <text x="13.5" y="34.2" textAnchor="middle" fontSize={kind.label.length > 3 ? 6.5 : 8} fontWeight="800" fill="#fff">{kind.label}</text>
+  </svg>
+}
 function formatFileSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
@@ -287,55 +298,41 @@ function formatFileSize(bytes: number) {
 }
 function DocumentCard({ url, name }: { url: string; name: string }) {
   const kind = documentKind(name)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const isPdf = kind.ext === 'pdf'
   const cardRef = useRef<HTMLAnchorElement>(null)
-  const [pages, setPages] = useState<number | null>(null)
-  const [size, setSize] = useState<number | null>(null)
-  const [preview, setPreview] = useState<'loading' | 'ready' | 'none'>(kind.ext === 'pdf' ? 'loading' : 'none')
+  // A preview drawn earlier this session shows at once (going back to a chat doesn't redraw it).
+  const [thumb, setThumb] = useState<PdfThumb | null>(() => (isPdf ? cachedThumb(url) ?? null : null))
+  const [failed, setFailed] = useState(false)
+  const [size, setSize] = useState<number | null>(() => (isPdf ? cachedThumb(url)?.size ?? null : null))
   useEffect(() => {
     const card = cardRef.current
-    if (!card) return
+    if (!card || thumb) return
     let cancelled = false
     const load = async () => {
       try {
-        const response = await fetch(url)
-        if (!response.ok) throw new Error('unavailable')
-        const data = await response.arrayBuffer()
-        if (cancelled) return
-        setSize(data.byteLength)
-        if (kind.ext !== 'pdf') return
-        const pdfjs = await import('pdfjs-dist')
-        pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs'
-        const pdf = await pdfjs.getDocument({ data: new Uint8Array(data) }).promise
-        if (cancelled) return
-        setPages(pdf.numPages)
-        const page = await pdf.getPage(1)
-        const canvas = canvasRef.current
-        if (!canvas || cancelled) return
-        const base = page.getViewport({ scale: 1 })
-        const scale = (card.clientWidth || 280) * Math.min(2, window.devicePixelRatio || 1) / base.width
-        const viewport = page.getViewport({ scale })
-        canvas.width = Math.round(viewport.width)
-        canvas.height = Math.round(viewport.height)
-        await page.render({ canvas, viewport }).promise
-        if (!cancelled) setPreview('ready')
-      } catch { if (!cancelled) setPreview('none') }
+        if (isPdf) { const drawn = await pdfThumb(url, card.clientWidth); if (!cancelled) { setThumb(drawn); setSize(drawn.size) }; return }
+        // Other files: only the size is shown, so ask for it without downloading the file.
+        const response = await fetch(url, { method: 'HEAD' })
+        const length = Number(response.headers.get('content-length'))
+        if (!cancelled && response.ok && length > 0) setSize(length)
+      } catch { if (!cancelled) setFailed(true) }
     }
-    // Only download when the card scrolls into view.
-    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) { observer.disconnect(); void load() } }, { rootMargin: '200px' })
+    // Only load when the card scrolls into view.
+    const observer = new IntersectionObserver((entries) => { if (entries.some((entry) => entry.isIntersecting)) { observer.disconnect(); void load() } }, { rootMargin: '300px' })
     observer.observe(card)
     return () => { cancelled = true; observer.disconnect() }
-  }, [url, kind.ext])
-  const meta = [pages ? `${pages} ${pages === 1 ? 'page' : 'pages'}` : null, size !== null ? formatFileSize(size) : null, kind.ext || null].filter(Boolean).join(' · ')
+  }, [url, isPdf, thumb])
+  const pages = thumb?.pages
+  const meta = [pages ? `${pages} ${pages === 1 ? 'page' : 'pages'}` : null, size !== null ? formatFileSize(size) : null, kind.ext ? kind.ext.toUpperCase() : null].filter(Boolean).join(' · ')
   // The iOS app ignores links that open a new tab, so documents open in an in-app viewer there.
   const [viewerOpen, setViewerOpen] = useState(false)
   return <><a ref={cardRef} className="document-card" href={url} target="_blank" rel="noreferrer" onClick={(event) => { event.stopPropagation(); if ((window as any).Capacitor?.isNativePlatform?.()) { event.preventDefault(); setViewerOpen(true) } }}>
-    {kind.ext === 'pdf' && preview !== 'none' && <span className={`document-preview ${preview}`}><canvas ref={canvasRef} aria-hidden="true" /></span>}
+    {isPdf && !failed && <span className={`document-preview ${thumb ? 'ready' : 'loading'}`}>{thumb && <img src={thumb.src} alt="" aria-hidden="true" />}</span>}
     <span className="document-info">
-      <span className="document-icon" style={{ background: kind.color }} aria-hidden="true">{kind.label}</span>
+      <FileGlyph kind={kind} />
       <span className="document-text"><span className="document-name" dir="auto">{name}</span><span className="document-meta">{meta || kind.label}</span></span>
     </span>
-  </a>{viewerOpen && <DocumentViewer url={url} name={name} pdf={kind.ext === 'pdf'} onClose={() => setViewerOpen(false)} />}</>
+  </a>{viewerOpen && <DocumentViewer url={url} name={name} pdf={isPdf} onClose={() => setViewerOpen(false)} />}</>
 }
 
 function VoiceNotePlayer({ src }: { src: string }) {

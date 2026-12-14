@@ -2336,12 +2336,16 @@ html,body{font-family:var(--font-plex-latin),var(--font-plex-arabic),sans-serif}
 .app-shell .message-bubble.document-message-bubble>div[dir=auto]{padding:4px 8px 0}
 .app-shell .document-card{display:block;border-radius:10px;overflow:hidden;background:rgba(28,41,64,.05);color:inherit!important;text-decoration:none!important}
 .app-shell .document-preview{display:block;height:140px;overflow:hidden;background:#fff;border-bottom:1px solid rgba(28,41,64,.08)}
-.app-shell .document-preview canvas{display:block;width:100%;height:auto}
+.app-shell .document-preview canvas,.app-shell .document-preview img{display:block;width:100%;height:auto}
 .app-shell .document-preview.loading{background:linear-gradient(90deg,#f3f1ef 0%,#fbfaf9 50%,#f3f1ef 100%);background-size:200% 100%;animation:document-shimmer 1.2s linear infinite}
 .app-shell .document-preview.loading canvas{visibility:hidden}
 @keyframes document-shimmer{to{background-position:-200% 0}}
 .app-shell .document-info{display:flex;align-items:center;gap:10px;padding:10px}
-.app-shell .document-icon{flex:0 0 auto;display:grid;place-items:center;width:34px;height:40px;border-radius:5px;color:#fff;font-size:9px;font-weight:800;letter-spacing:.02em;clip-path:polygon(0 0,72% 0,100% 22%,100% 100%,0 100%)}
+.app-shell .document-glyph{flex:0 0 auto;display:block;font-family:inherit}
+.app-shell .document-glyph-page{fill:#fff;stroke:#d5dbe4;stroke-width:1.2}
+.app-shell .document-glyph-fold{fill:#eef1f5;stroke:#d5dbe4;stroke-width:1.2}
+.app-shell .message-agent .document-glyph-page{stroke:#fff}
+.app-shell .message-agent .document-glyph-fold{fill:#ffe3da;stroke:#fff}
 .app-shell .document-text{min-width:0;display:flex;flex-direction:column;gap:2px}
 .app-shell .document-name{font-size:14px;font-weight:500;line-height:1.3;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
 .app-shell .document-meta{font-size:11px;opacity:.65;text-transform:none}
