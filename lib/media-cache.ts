@@ -64,3 +64,25 @@ export async function getMedia(mediaId: string) {
   if (fresh) await storeCachedMedia(mediaId, fresh.bytes, fresh.type)
   return fresh
 }
+
+// First-page previews of PDFs, drawn once on a teammate's device and kept here, so every later view (any device,
+// any teammate) loads a small image instead of downloading and reading the whole PDF.
+export type StoredPreview = { src: string; pages: number; size: number; ratio: number }
+const previewKey = (mediaId: string) => `previews/${mediaId.replace(/[^A-Za-z0-9_-]/g, '_')}.json`
+
+export async function readPreview(mediaId: string): Promise<StoredPreview | null> {
+  try {
+    await ensureBucket()
+    const { data, error } = await createServerSupabaseClient().storage.from(BUCKET).download(previewKey(mediaId))
+    if (error || !data) return null
+    return JSON.parse(await data.text()) as StoredPreview
+  } catch {
+    return null
+  }
+}
+
+export async function storePreview(mediaId: string, preview: StoredPreview) {
+  await ensureBucket()
+  const { error } = await createServerSupabaseClient().storage.from(BUCKET).upload(previewKey(mediaId), JSON.stringify(preview), { contentType: 'application/json', upsert: true, cacheControl: '31536000' })
+  if (error) throw error
+}

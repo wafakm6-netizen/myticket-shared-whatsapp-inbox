@@ -2335,7 +2335,7 @@ html,body{font-family:var(--font-plex-latin),var(--font-plex-arabic),sans-serif}
 .app-shell .message-bubble.document-message-bubble .quoted-message{margin:4px 4px 6px}
 .app-shell .message-bubble.document-message-bubble>div[dir=auto]{padding:4px 8px 0}
 .app-shell .document-card{display:block;border-radius:10px;overflow:hidden;background:rgba(28,41,64,.05);color:inherit!important;text-decoration:none!important}
-.app-shell .document-preview{display:block;height:140px;overflow:hidden;background:#fff;border-bottom:1px solid rgba(28,41,64,.08)}
+.app-shell .document-preview{display:block;height:172px;overflow:hidden;background:#fff;border-bottom:1px solid rgba(28,41,64,.08)}
 .app-shell .document-preview canvas,.app-shell .document-preview img{display:block;width:100%;height:auto}
 .app-shell .document-preview.loading{background:linear-gradient(90deg,#f3f1ef 0%,#fbfaf9 50%,#f3f1ef 100%);background-size:200% 100%;animation:document-shimmer 1.2s linear infinite}
 .app-shell .document-preview.loading canvas{visibility:hidden}
