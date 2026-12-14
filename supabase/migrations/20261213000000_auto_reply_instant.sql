@@ -2,6 +2,15 @@
 -- Also creates the auto reply tables themselves (from 20261121000000_auto_reply_menu.sql) if they don't exist yet, so
 -- this one script sets everything up. The auto reply starts switched OFF: turn it on in Workspace settings.
 
+-- 0. Stop with a clear message if this isn't the inbox's database (the auto reply hangs off its chats table).
+do $check$
+begin
+  if to_regclass('public.whatsapp_conversations') is null then
+    raise exception 'This Supabase project has no inbox tables (public.whatsapp_conversations is missing). Open the project whose ID is in NEXT_PUBLIC_SUPABASE_URL (Vercel -> Settings -> Environment Variables) and run this script there.';
+  end if;
+end
+$check$;
+
 -- 1. Auto reply settings and log (unchanged from 20261121000000_auto_reply_menu.sql; skipped if they already exist).
 
 create table if not exists public.whatsapp_auto_reply_settings (
@@ -17,8 +26,16 @@ create table if not exists public.whatsapp_auto_reply_settings (
   handoff_en text not null,
   options jsonb not null default '[]'::jsonb,
   updated_at timestamptz not null default now(),
-  updated_by uuid references public.whatsapp_agents(id) on delete set null
+  updated_by uuid
 );
+-- Who last saved the settings: linked to the agents table when there is one.
+do $fk$
+begin
+  if to_regclass('public.whatsapp_agents') is not null and not exists (select 1 from pg_constraint where conname = 'whatsapp_auto_reply_settings_updated_by_fkey') then
+    alter table public.whatsapp_auto_reply_settings add constraint whatsapp_auto_reply_settings_updated_by_fkey foreign key (updated_by) references public.whatsapp_agents(id) on delete set null;
+  end if;
+end
+$fk$;
 
 insert into public.whatsapp_auto_reply_settings (id, enabled, intro_ar, intro_en, handoff_ar, handoff_en, options)
 values (1, false,
