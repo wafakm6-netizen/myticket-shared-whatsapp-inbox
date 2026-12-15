@@ -56,10 +56,10 @@ Four templates (Utility). Each has 7 body values, in this order: customer name, 
 
 | Template | Language | Starts with |
 |---|---|---|
-| `booking_confirm_app_ar` | `ar` | text only (ticket is in the app) |
-| `booking_confirm_app_en` | `en` | text only (ticket is in the app) |
-| `booking_confirm_pdf_ar` | `ar` | the ticket PDF |
-| `booking_confirm_pdf_en` | `en` | the ticket PDF |
+| `ticket_confirm_app_ar` | `ar` | text only (ticket is in the app) |
+| `ticket_confirm_app_en` | `en` | text only (ticket is in the app) |
+| `ticket_confirm_pdf_ar` | `ar` | the ticket PDF |
+| `ticket_confirm_pdf_en` | `en` | the ticket PDF |
 
 Ticket in the app:
 
@@ -68,7 +68,7 @@ POST /api/v1/messages
 {
   "to": "96893943130",
   "template": {
-    "name": "booking_confirm_app_ar",
+    "name": "ticket_confirm_app_ar",
     "languageCode": "ar",
     "parameters": ["Mohammed Almaashani", "Horse Riding", "10/11/2026", "7:00 PM", "Sifah", "1 × Seat", "MT-2026118-L4N9D"],
     "buttonUrlSuffix": "MT-2026118-L4N9D"
@@ -83,7 +83,7 @@ POST /api/v1/messages
 {
   "to": "96893943130",
   "template": {
-    "name": "booking_confirm_pdf_en",
+    "name": "ticket_confirm_pdf_en",
     "languageCode": "en",
     "header": { "type": "document", "link": "https://myticket.om/tickets/8f3k2q9xw7.pdf", "filename": "MT-2026118-L4N9D.pdf" },
     "parameters": ["Mohammed Almaashani", "Horse Riding", "10/11/2026", "7:00 PM", "Sifah", "1 × Seat", "MT-2026118-L4N9D"],
