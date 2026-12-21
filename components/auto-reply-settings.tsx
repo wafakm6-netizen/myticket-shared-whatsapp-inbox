@@ -8,11 +8,15 @@ import { TYPED_ANSWERS } from '@/lib/replies/intents'
 // picked, typed questions answered) and the last decisions; "Edit menu" opens a full-screen flow editor: when it
 // sends → what the customer gets → what each topic does (tap a topic to edit it in place). Save is always in the top
 // bar. The answers themselves (the QRxx-AR / QRxx-EN quick replies) can be edited here too, under each topic and in
-// "Automatic answers"; they are the same saved replies the team uses. Starts switched off. "Answer typed questions instantly" (on by default) answers each message as it arrives.
+// "Automatic answers"; they are the same saved replies the team uses. "App button" sets the App Store / Google Play
+// button added to answers about booking, tickets and prices. Starts switched off. "Answer typed questions instantly" (on by default) answers each message as it arrives.
 type Option = { id: string; title_ar: string; title_en: string; description_ar?: string | null; description_en?: string | null; reply_code?: string | null; handoff: boolean; tag?: string | null }
 type Settings = { enabled: boolean; instant_answers: boolean; delay_seconds: number; cooldown_hours: number; intro_ar: string; intro_en: string; button_ar: string; button_en: string; handoff_ar: string; handoff_en: string; options: Option[] }
 type Reply = { id: string; title: string; body: string }
 type Lang = 'ar' | 'en'
+// The app button (see lib/auto-reply/app-promo.ts): saved with the editor's Save, like the rest.
+type Promo = { enabled: boolean; codes: string[]; text_ar: string; text_en: string; button_ar: string; button_en: string; url: string }
+const pickPromo = (promo: Partial<Promo>): Promo => ({ enabled: !!promo.enabled, codes: promo.codes ?? [], text_ar: promo.text_ar ?? '', text_en: promo.text_en ?? '', button_ar: promo.button_ar ?? 'حمّل التطبيق', button_en: promo.button_en ?? 'Get the app', url: promo.url ?? '' })
 type Check = { at: string; text: string; product: string | null; result: 'sent' | 'skipped' | 'failed'; reason: string }
 
 const DELAYS = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [600, '10 minutes']] as const
@@ -25,7 +29,7 @@ export function AutoReplySettings() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [editorOpen, setEditorOpen] = useState(false)
-  const [selected, setSelected] = useState<number | 'messages' | 'answers' | null>(0)
+  const [selected, setSelected] = useState<number | 'messages' | 'answers' | 'app' | null>(0)
   const [previewLang, setPreviewLang] = useState<'ar' | 'en'>('ar')
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
@@ -42,7 +46,10 @@ export function AutoReplySettings() {
     void loadSettings(true).catch(() => setError('Auto reply settings are unavailable.'))
     void fetch('/api/auto-reply/stats', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((payload) => payload && setStats(payload)).catch(() => {})
     void loadReplies()
+    void fetch('/api/auto-reply/app-promo', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((payload) => { if (payload?.promo) { const value = pickPromo(payload.promo); setPromo(value); setPromoSaved(JSON.stringify(value)) } }).catch(() => {})
   }, [])
+  const [promo, setPromo] = useState<Promo | null>(null)
+  const [promoSaved, setPromoSaved] = useState('')
   const loadReplies = () => fetch('/api/saved-replies', { cache: 'no-store' }).then((r) => r.json()).then((payload) => setReplies(payload.replies ?? [])).catch(() => {})
   // Edited answer texts, keyed "QR02-ar", saved with the rest of the menu.
   const [answerEdits, setAnswerEdits] = useState<Record<string, string>>({})
@@ -60,7 +67,11 @@ export function AutoReplySettings() {
   if (!settings) return <p className="auto-reply-note">{error || 'Loading…'}</p>
 
   const settingsDirty = JSON.stringify(settings) !== saved
-  const dirty = settingsDirty || changedAnswers.length > 0
+  const promoDirty = !!promo && JSON.stringify(promo) !== promoSaved
+  const dirty = settingsDirty || changedAnswers.length > 0 || promoDirty
+  const setP = (patch: Partial<Promo>) => { if (promo) { setPromo({ ...promo, ...patch }); setConfirmDiscard(false) } }
+  const promoHas = (code: string) => !!promo?.codes.includes(code)
+  const togglePromoCode = (code: string) => promo && setP({ codes: promoHas(code) ? promo.codes.filter((item) => item !== code) : [...promo.codes, code] })
   const set = (patch: Partial<Settings>) => { setSettings({ ...settings, ...patch }); setConfirmRemove(false); setConfirmDiscard(false) }
   const setOption = (index: number, patch: Partial<Option>) => set({ options: settings.options.map((option, i) => (i === index ? { ...option, ...patch } : option)) })
   const move = (index: number, by: number) => { const options = [...settings.options]; const [item] = options.splice(index, 1); options.splice(index + by, 0, item); set({ options }); setSelected(index + by) }
@@ -96,6 +107,12 @@ export function AutoReplySettings() {
         if (!response.ok) throw new Error(`${code} (${lang === 'ar' ? 'Arabic' : 'English'}) could not be saved.`)
       }
       await loadReplies(); setAnswerEdits({})
+      if (promo && promoDirty) {
+        const response = await fetch('/api/auto-reply/app-promo', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(promo) })
+        const payload = await response.json().catch(() => ({}))
+        if (!response.ok) throw new Error(payload.error || 'The app button could not be saved.')
+        const value = pickPromo(payload.promo); setPromo(value); setPromoSaved(JSON.stringify(value))
+      }
     } catch (err) { setError(err instanceof Error ? err.message : 'Answers could not be saved.') } finally { setBusy(false) }
   }
   // The On/Off switch on the settings page saves only the switch, never half-finished edits.
@@ -103,7 +120,7 @@ export function AutoReplySettings() {
   const toggleInstant = async (instant_answers: boolean) => { await save({ ...(JSON.parse(saved) as Settings), instant_answers }) }
   const close = () => {
     if (dirty && !confirmDiscard) { setConfirmDiscard(true); return }
-    if (dirty) { setSettings(JSON.parse(saved)); setAnswerEdits({}) }
+    if (dirty) { setSettings(JSON.parse(saved)); setAnswerEdits({}); if (promoSaved) setPromo(JSON.parse(promoSaved)) }
     setConfirmDiscard(false); setEditorOpen(false); setError('')
   }
   const addTopic = () => {
@@ -118,6 +135,7 @@ export function AutoReplySettings() {
     {(['ar', 'en'] as Lang[]).map((lang) => <label key={lang}><span>{lang === 'ar' ? 'Arabic' : 'English'} answer{answerEdits[`${code}-${lang}`] !== undefined && answerText(code, lang).trim() !== (replyFor(code, lang)?.body ?? '').trim() ? <em className="arf-changed">changed</em> : !replyFor(code, lang) ? <em>missing: write one to add it</em> : null}</span>
       <textarea dir={lang === 'ar' ? 'rtl' : 'ltr'} rows={4} value={answerText(code, lang)} onChange={(event) => { setAnswerEdits((edits) => ({ ...edits, [`${code}-${lang}`]: event.target.value })); setConfirmDiscard(false) }} /></label>)}
   </div>
+  const promoBox = (code: string) => promo && <label className={`arf-promo-box${promoHas(code) ? ' on' : ''}`}><input type="checkbox" checked={promoHas(code)} onChange={() => togglePromoCode(code)} />📲 Add the app button to this answer{promoHas(code) && !promo.enabled ? ' (the app button is off)' : ''}</label>
   // Every answer the auto reply can send: the menu topics' quick replies, then the ones for typed questions.
   const allAnswers = (() => {
     const list = new Map<string, { label: string; uses: string[] }>()
@@ -161,6 +179,7 @@ export function AutoReplySettings() {
           <span className="scs-check-body"><span dir="auto" className="scs-check-text">“{check.text}”</span><small>{new Date(check.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{check.product ? ` · ${check.product}` : ''} · <b>{check.reason}</b></small></span>
         </div>) : <p className="arf-hint">{instantSetupNeeded ? 'The list of checks appears once the migration above has run.' : 'No customer message has been checked yet. Send a test message from a customer number, then tap Refresh.'}</p>}
       </div>}
+      {promo && <p className="arc-promo"><b>📲 App button</b> {promo.enabled ? `On · added to ${promo.codes.length} ${promo.codes.length === 1 ? 'answer' : 'answers'}` : 'Off'} · edit it in Edit menu</p>}
       {error && !editorOpen && <p className="login-error" role="alert">{error}</p>}
       <button type="button" className="arc-edit" onClick={() => { setEditorOpen(true); setSelected(settings.options.length ? 0 : null) }}>Edit menu</button>
     </div>
@@ -193,9 +212,27 @@ export function AutoReplySettings() {
           </div>
           <button type="button" className={`arf-messages-btn${selected === 'messages' ? ' on' : ''}`} onClick={() => setSelected(selected === 'messages' ? null : 'messages')}>{selected === 'messages' ? 'Done editing messages' : 'Edit welcome & hand-off messages'}</button>
           <button type="button" className={`arf-messages-btn${selected === 'answers' ? ' on' : ''}`} onClick={() => setSelected(selected === 'answers' ? null : 'answers')}>{selected === 'answers' ? 'Done editing answers' : `Edit automatic answers (${allAnswers.length})`}</button>
+          {promo && <button type="button" className={`arf-messages-btn${selected === 'app' ? ' on' : ''}`} onClick={() => setSelected(selected === 'app' ? null : 'app')}>{selected === 'app' ? 'Done editing the app button' : `📲 App button · ${promo.enabled ? 'On' : 'Off'}`}</button>}
+          {selected === 'app' && promo && <div className="arf-messages arf-app">
+            <label className="arf-switch"><span>{promo.enabled ? 'On: added to answers about booking, tickets and prices' : 'Off'}</span><input type="checkbox" role="switch" checked={promo.enabled} onChange={(event) => setP({ enabled: event.target.checked })} /></label>
+            <p className="arf-hint">The answer, this line and a button in one message. The button opens the App Store on iPhone and Google Play on Android. Choose the answers with “Add the app button” under each topic or in the automatic answers ({promo.codes.length} now).</p>
+            <label><span>Line under the answer · Arabic</span><textarea dir="rtl" rows={2} value={promo.text_ar} onChange={(event) => setP({ text_ar: event.target.value })} /></label>
+            <label><span>Line under the answer · English</span><textarea rows={2} value={promo.text_en} onChange={(event) => setP({ text_en: event.target.value })} /></label>
+            <div className="arf-grid">
+              <label><span>Button · Arabic <em>{promo.button_ar.length}/20</em></span><input dir="rtl" maxLength={20} value={promo.button_ar} onChange={(event) => setP({ button_ar: event.target.value })} /></label>
+              <label><span>Button · English <em>{promo.button_en.length}/20</em></span><input maxLength={20} value={promo.button_en} onChange={(event) => setP({ button_en: event.target.value })} /></label>
+            </div>
+            <label><span>Button link <em>optional</em></span><input dir="ltr" inputMode="url" placeholder="whatsapp.myticketom.com/app" value={promo.url} onChange={(event) => setP({ url: event.target.value.trim() })} /></label>
+            <p className="arf-hint">Empty: our short link, which opens the right store. To hide this inbox’s address, use an app link on myticket.om that does the same.</p>
+            <div className="apc-preview" dir={ar ? 'rtl' : 'ltr'} aria-label="Preview">
+              <div className="apc-bubble"><p><span className="apc-answer">{ar ? 'الحجز سهل! ادخل myticket.om، اختر التجربة…' : 'Booking is easy! Open myticket.om, choose the experience…'}</span>{'\n\n'}{(ar ? promo.text_ar : promo.text_en) || '—'}</p><small>{ar ? 'iPhone و Android' : 'iPhone & Android'}</small>
+                <span className="apc-button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>{(ar ? promo.button_ar : promo.button_en) || '—'}</span></div>
+              <small className="apc-link">Preview · {ar ? 'Arabic' : 'English'} (switch with عربي / English above)</small>
+            </div>
+          </div>}
           {selected === 'answers' && <div className="arf-messages arf-answers">
             <p className="arf-hint">Every answer the auto reply can send, for a menu tap or a typed question. They are the team's saved replies, so changes show there too.</p>
-            {allAnswers.map(([code, entry]) => <section key={code} className="arf-answer-item"><b>{code}{entry.label ? ` · ${entry.label}` : ''}</b><small>{entry.uses.join(' · ')}</small>{answerFields(code)}</section>)}
+            {allAnswers.map(([code, entry]) => <section key={code} className="arf-answer-item"><b>{code}{entry.label ? ` · ${entry.label}` : ''}</b><small>{entry.uses.join(' · ')}</small>{answerFields(code)}{promoBox(code)}</section>)}
           </div>}
           {selected === 'messages' && <div className="arf-messages">
             <label><span>Welcome · Arabic</span><textarea dir="rtl" rows={4} value={settings.intro_ar} onChange={(event) => set({ intro_ar: event.target.value })} /></label>
@@ -227,7 +264,7 @@ export function AutoReplySettings() {
                 <div className="arf-field"><span>When the customer taps it</span>
                   <div className="arf-seg"><button type="button" className={sends(item) ? 'on' : ''} disabled={!codes.length} onClick={() => setOption(i, { reply_code: item.reply_code || codes[0]?.[0] || null, handoff: false })}>💬 Send a quick reply</button><button type="button" className={!sends(item) ? 'on' : ''} onClick={() => setOption(i, { handoff: true, reply_code: null })}>👤 Hand to the team</button></div>
                   {sends(item) && <select value={item.reply_code || ''} onChange={(event) => setOption(i, { reply_code: event.target.value, handoff: false })}>{codes.map(([code, label]) => <option key={code} value={code}>{code} · {label}</option>)}</select>}
-                  {sends(item) && item.reply_code && <>{answerFields(item.reply_code)}<p className="arf-hint">This is the {item.reply_code} saved reply, so the team's copy changes too. Saved with the Save button at the top.</p></>}
+                  {sends(item) && item.reply_code && <>{answerFields(item.reply_code)}{promoBox(item.reply_code)}<p className="arf-hint">This is the {item.reply_code} saved reply, so the team's copy changes too. Saved with the Save button at the top.</p></>}
                   {!sends(item) && <p className="arf-hint">The customer gets the hand-off message, and the chat stays open and unread for the team.</p>}
                 </div>
                 <div className="arf-grid">

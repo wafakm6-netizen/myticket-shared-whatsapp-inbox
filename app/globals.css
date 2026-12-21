@@ -3706,16 +3706,17 @@ html[data-theme="dark"] .group-msg-media-row>button.on,html[data-theme="dark"] .
 html[data-theme="dark"] .group-msg-media-row .doc,html[data-theme="dark"] .group-msg-media-upload>span,html[data-theme="dark"] .group-msg-bubble-img.empty,html[data-theme="dark"] .group-msg-bubble-doc{background:#141a21}
 /* Coming-soon products (auto reply for products shown on myticket.om but not bookable yet) */
 .scs{display:flex;flex-direction:column;gap:12px}
-.apc{display:flex;flex-direction:column;gap:12px}
-.apc-lang{align-self:flex-start}
-.apc-text>span,.apc-codes>span{display:block;font-size:12px;font-weight:600;color:#52657e;margin-bottom:6px}
-.apc-text textarea{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #dfe5ec;border-radius:11px;background:#fff;color:#16243a;font:inherit;font-size:13.5px;line-height:1.5;resize:vertical}
-.apc-text textarea:focus{outline:2px solid #ffb595;border-color:#ff8a5c}
-.apc-codes>div{display:flex;flex-wrap:wrap;gap:6px}
-.apc-edit{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,260px);gap:14px;align-items:start}
-.apc-fields{display:grid;gap:10px}
-.apc-text>span em{font-style:normal;font-weight:500;color:#9aa6b5;float:right}
-.apc-text input{width:100%;box-sizing:border-box;height:40px;padding:0 12px;border:1px solid #dfe5ec;border-radius:11px;background:#fff;color:#16243a;font:inherit;font-size:14px}
+.arf-app label:not(.arf-switch)>span{display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:#52657e;margin-bottom:5px}
+.arf-app label:not(.arf-switch)>span em{font-style:normal;font-weight:500;color:#9aa6b5}
+.arf-app textarea,.arf-app input:not([type]),.arf-app input[inputmode]{width:100%;box-sizing:border-box;border:1px solid #dfe5ec;border-radius:11px;background:#fff;color:#16243a;font:inherit;font-size:13.5px}
+.arf-app textarea{padding:10px 12px;line-height:1.5;resize:vertical}.arf-app input:not([type]),.arf-app input[inputmode]{height:40px;padding:0 12px}
+.arf-app .arf-switch span{font-size:12.5px}
+.arf-promo-box{display:flex;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;border:1px dashed #dfe5ec;border-radius:10px;font-size:12.5px;font-weight:600;color:#52657e;cursor:pointer}
+.arf-promo-box.on{border-style:solid;border-color:#ff8a5c;background:#fff7f3;color:#c2410c}
+.arf-promo-box input{margin:0;accent-color:#ff5a1f}
+.arc-promo{margin:0;font-size:12.5px;color:#6b7a8d}.arc-promo b{color:#16243a}
+html[data-theme="dark"] .arf-app textarea,html[data-theme="dark"] .arf-app input:not([type]),html[data-theme="dark"] .arf-app input[inputmode]{background:#1a222b;border-color:#253040;color:#e8edf3}
+html[data-theme="dark"] .arf-promo-box.on{background:#2a1a12;color:#ffb595}
 .apc-preview{background:#efe7de;border-radius:16px;padding:12px;display:grid;gap:6px}
 .apc-bubble{background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 1px 1px rgba(0,0,0,.06)}
 .apc-bubble p{margin:0;padding:10px 12px 2px;font-size:13px;line-height:1.55;white-space:pre-wrap;color:#16243a}
@@ -3723,14 +3724,6 @@ html[data-theme="dark"] .group-msg-media-row .doc,html[data-theme="dark"] .group
 .apc-button{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;border-top:1px solid #eef1f5;color:#0a8f5b;font-weight:600;font-size:13.5px}
 .apc-link{font-size:11px;color:#8a7a6a;text-align:center}
 .apc-answer{color:#8a97a8}
-.apc-help{display:block;margin-top:5px;font-size:11.5px;line-height:1.45;color:#8a97a8}
-@media(max-width:640px){.apc-edit{grid-template-columns:1fr}}
-.apc-codes label{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #e6eaf0;border-radius:9px;background:#fff;color:#52657e;font-size:12.5px;font-weight:600;cursor:pointer}
-.apc-codes label.on{border-color:#ff8a5c;background:#fff7f3;color:#c2410c}
-.apc-codes input{margin:0;accent-color:#ff5a1f}
-.apc-actions{display:flex;justify-content:flex-end;gap:8px}
-html[data-theme="dark"] .apc-text textarea,html[data-theme="dark"] .apc-text input,html[data-theme="dark"] .apc-codes label{background:#1a222b;border-color:#253040;color:#e8edf3}
-html[data-theme="dark"] .apc-codes label.on{background:#2a1a12;border-color:#ff8a5c;color:#ffb595}
 .scs-chips{display:flex;flex-wrap:wrap;gap:6px}
 .scs-chips span{padding:3px 9px;border-radius:8px;background:#fff1ea;color:#c2410c;font-size:12.5px;font-weight:600}
 .scs-chips span.off{background:#f2f4f7;color:#8a97a8;text-decoration:line-through}
