@@ -3,11 +3,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { TYPED_ANSWERS } from '@/lib/replies/intents'
 
-// Workspace settings → App links in answers: after automatic answers about booking, tickets and prices, a short message
-// with a "Get the app" button (opens /app: App Store on iPhone, Google Play on Android). Admins choose the text and the
+// Workspace settings → App links in answers: automatic answers about booking, tickets and prices go out as one message
+// with a short app line under the answer and a "Get the app" button (opens /app: App Store on iPhone, Google Play on Android). Admins choose the text and the
 // button (Arabic and English) and which answers get it.
-type Promo = { enabled: boolean; codes: string[]; text_ar: string; text_en: string; button_ar: string; button_en: string }
-const pick = (promo: Promo): Promo => ({ enabled: promo.enabled, codes: promo.codes, text_ar: promo.text_ar, text_en: promo.text_en, button_ar: promo.button_ar ?? 'حمّل التطبيق', button_en: promo.button_en ?? 'Get the app' })
+type Promo = { enabled: boolean; codes: string[]; text_ar: string; text_en: string; button_ar: string; button_en: string; url: string }
+const pick = (promo: Promo): Promo => ({ enabled: promo.enabled, codes: promo.codes, text_ar: promo.text_ar, text_en: promo.text_en, button_ar: promo.button_ar ?? 'حمّل التطبيق', button_en: promo.button_en ?? 'Get the app', url: promo.url ?? '' })
 type Reply = { title: string }
 
 export function AppPromoSettingsCard() {
@@ -53,21 +53,24 @@ export function AppPromoSettingsCard() {
 
   return <div className="apc">
     <div className="arc-head">
-      <div><span>After automatic answers about booking, tickets and prices, the customer gets this message with a button that opens the App Store on iPhone or Google Play on Android. {promo.codes.length} {promo.codes.length === 1 ? 'answer' : 'answers'}.</span></div>
+      <div><span>Automatic answers about booking, tickets and prices get this line under them and a button that opens the App Store on iPhone or Google Play on Android, in the same message. {promo.codes.length} {promo.codes.length === 1 ? 'answer' : 'answers'}.</span></div>
       <label className="arf-switch"><span>{promo.enabled ? 'On' : 'Off'}</span><input type="checkbox" role="switch" checked={promo.enabled} disabled={busy} onChange={(event) => void save({ ...(JSON.parse(saved) as Promo), enabled: event.target.checked })} /></label>
     </div>
     <div className="apc-lang arf-lang" role="tablist"><button type="button" className={lang === 'ar' ? 'on' : ''} onClick={() => setLang('ar')}>عربي</button><button type="button" className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>English</button></div>
     <div className="apc-edit">
       <div className="apc-fields">
-        <label className="apc-text"><span>Message · {lang === 'ar' ? 'Arabic' : 'English'}</span>
-          <textarea dir={lang === 'ar' ? 'rtl' : 'ltr'} rows={5} value={lang === 'ar' ? promo.text_ar : promo.text_en} onChange={(event) => set(lang === 'ar' ? { text_ar: event.target.value } : { text_en: event.target.value })} /></label>
+        <label className="apc-text"><span>Line under the answer · {lang === 'ar' ? 'Arabic' : 'English'}</span>
+          <textarea dir={lang === 'ar' ? 'rtl' : 'ltr'} rows={3} value={lang === 'ar' ? promo.text_ar : promo.text_en} onChange={(event) => set(lang === 'ar' ? { text_ar: event.target.value } : { text_en: event.target.value })} /></label>
         <label className="apc-text"><span>Button · {lang === 'ar' ? 'Arabic' : 'English'} <em>{(lang === 'ar' ? promo.button_ar : promo.button_en).length}/20</em></span>
           <input dir={lang === 'ar' ? 'rtl' : 'ltr'} maxLength={20} value={lang === 'ar' ? promo.button_ar : promo.button_en} onChange={(event) => set(lang === 'ar' ? { button_ar: event.target.value } : { button_en: event.target.value })} /></label>
+        <label className="apc-text"><span>Button link <em>optional</em></span>
+          <input dir="ltr" inputMode="url" placeholder="whatsapp.myticketom.com/app" value={promo.url} onChange={(event) => set({ url: event.target.value.trim() })} />
+          <small className="apc-help">Empty: our short link, which opens the right store for the phone. To hide this inbox’s address, use an app link on myticket.om (e.g. https://myticket.om/app) that does the same.</small></label>
       </div>
       <div className="apc-preview" dir={lang === 'ar' ? 'rtl' : 'ltr'} aria-label="Preview">
-        <div className="apc-bubble"><p>{(lang === 'ar' ? promo.text_ar : promo.text_en) || '—'}</p><small>{lang === 'ar' ? 'iPhone و Android' : 'iPhone & Android'}</small>
+        <div className="apc-bubble"><p><span className="apc-answer">{lang === 'ar' ? 'الحجز سهل! ادخل myticket.om، اختر التجربة…' : 'Booking is easy! Open myticket.om, choose the experience…'}</span>{'\n\n'}{(lang === 'ar' ? promo.text_ar : promo.text_en) || '—'}</p><small>{lang === 'ar' ? 'iPhone و Android' : 'iPhone & Android'}</small>
           <span className="apc-button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>{(lang === 'ar' ? promo.button_ar : promo.button_en) || '—'}</span></div>
-        <small className="apc-link">The button opens whatsapp.myticketom.com/app</small>
+        <small className="apc-link">One message: the answer, this line and the button</small>
       </div>
     </div>
     <div className="apc-codes"><span>Added below these answers</span>
