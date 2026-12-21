@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { detectLanguage } from '@/lib/replies/intents'
 import { decideTopic, TYPED_PREFIX } from '@/lib/auto-reply/topics'
 import { recordCheck } from '@/lib/auto-reply/checks'
+import { effectivePromo, loadAppPromo, withAppPromo } from '@/lib/auto-reply/app-promo'
 
 // Auto-reply (no AI). Two ways in:
 // - Instant answers (`instant_answers`, on by default): every customer text message is answered right away. A clear
@@ -103,6 +104,8 @@ async function sendAnswer(supabase: SupabaseClient, settings: AutoReplySettings,
   const handoff = answer.handoff || !text
   // A money topic sends its quick reply (it asks for the booking details) and is still handed over.
   if (!text && answer.code && answer.handoff) text = await loadQuickReply(supabase, answer.code, answer.lang)
+  // A quick reply about booking, tickets or prices gets the app links below it (not the hand-off message).
+  if (text && answer.code) text = withAppPromo(text, answer.code, answer.lang, effectivePromo(await loadAppPromo(), settings.options))
   if (!text) text = answer.lang === 'ar' ? settings.handoff_ar : settings.handoff_en
   const sent = await sendToWhatsApp(phone, { type: 'text', text: { body: text } })
     .catch((error: unknown) => ({ ok: false, externalId: null as string | null, error: error instanceof Error ? error.message : String(error) }))
