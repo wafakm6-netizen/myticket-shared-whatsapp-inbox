@@ -123,7 +123,7 @@ export function AutoReplySettings() {
         </div>) : <p className="arf-hint">{instantSetupNeeded ? 'The list of checks appears once the migration above has run.' : 'No customer message has been checked yet. Send a test message from a customer number, then tap Refresh.'}</p>}
       </div>}
       {error && !editorOpen && <p className="login-error" role="alert">{error}</p>}
-      <button type="button" className="arc-edit" onClick={() => { setEditorOpen(true); setSelected(null) }}>Edit menu</button>
+      <button type="button" className="arc-edit" onClick={() => { setEditorOpen(true); setSelected(settings.options.length ? 0 : null) }}>Edit menu</button>
     </div>
   )
 
@@ -150,7 +150,7 @@ export function AutoReplySettings() {
           <div className="arf-gets-head"><span className="arf-k">Customer gets</span><div className="arf-lang" role="tablist"><button type="button" className={ar ? 'on' : ''} onClick={() => setPreviewLang('ar')}>عربي</button><button type="button" className={!ar ? 'on' : ''} onClick={() => setPreviewLang('en')}>English</button></div></div>
           <div className="arf-phone" dir={ar ? 'rtl' : 'ltr'}>
             <div className="arf-bubble"><p>{(ar ? settings.intro_ar : settings.intro_en) || '—'}</p><span>☰ {ar ? settings.button_ar : settings.button_en}</span></div>
-            <div className="arf-sheet">{settings.options.map((item, i) => <button type="button" key={item.id} className={selected === i ? 'on' : ''} onClick={() => setSelected(i)}><span><b>{(ar ? item.title_ar : item.title_en) || '—'}</b>{(ar ? item.description_ar : item.description_en) && <small>{ar ? item.description_ar : item.description_en}</small>}</span><i aria-hidden="true" /></button>)}</div>
+            <div className="arf-sheet">{settings.options.map((item, i) => <button type="button" key={item.id} className={selected === i ? 'on' : ''} onClick={() => { setSelected(i); setConfirmRemove(false); requestAnimationFrame(() => document.getElementById(`arf-topic-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })) }}><span><b>{(ar ? item.title_ar : item.title_en) || '—'}</b>{(ar ? item.description_ar : item.description_en) && <small>{ar ? item.description_ar : item.description_en}</small>}</span><i aria-hidden="true" /></button>)}</div>
           </div>
           <button type="button" className={`arf-messages-btn${selected === 'messages' ? ' on' : ''}`} onClick={() => setSelected(selected === 'messages' ? null : 'messages')}>{selected === 'messages' ? 'Done editing messages' : 'Edit welcome & hand-off messages'}</button>
           {selected === 'messages' && <div className="arf-messages">
@@ -162,16 +162,18 @@ export function AutoReplySettings() {
         </section>
         <span className="arf-arrow" aria-hidden="true">→</span>
         <section className="arf-topics">
-          <span className="arf-k">Topics · {settings.options.length} of 10 · tap one to edit</span>
+          <span className="arf-k">Topics · {settings.options.length} of 10</span>
+          <p className="arf-hint arf-topics-hint">Tap a topic to change its title, what it sends, its tag, or to remove it.</p>
           {settings.options.map((item, i) => {
             const open = selected === i
-            return <div key={item.id} className={`arf-topic${open ? ' open' : ''}`}>
+            return <div key={item.id} id={`arf-topic-${i}`} className={`arf-topic${open ? ' open' : ''}`}>
               <button type="button" className="arf-topic-row" aria-expanded={open} onClick={() => { setSelected(open ? null : i); setConfirmRemove(false) }}>
                 <span className="arf-n">{i + 1}</span>
                 <span className="arf-titles"><b><span dir="rtl">{item.title_ar || 'بدون عنوان'}</span><em>·</em>{item.title_en || 'No title'}</b>{(item.description_en || item.description_ar) && <small>{item.description_en || item.description_ar}</small>}</span>
                 <span className="arf-to" aria-hidden="true">→</span>
                 <span className={`arf-action ${sends(item) ? 'reply' : 'team'}`}>{sends(item) ? '💬 ' : '👤 '}{actionText(item)}</span>
                 {item.tag ? <span className="arf-tag">{item.tag}</span> : <span className="arf-tag none">No tag</span>}
+                <span className="arf-pen">{open ? 'Close' : '✎ Edit'}</span>
               </button>
               {open && <div className="arf-edit">
                 <div className="arf-grid">
