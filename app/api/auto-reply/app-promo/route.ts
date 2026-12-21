@@ -17,8 +17,8 @@ export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => null)
   const text = (value: unknown) => (typeof value === 'string' ? value.trim().slice(0, 1000) : '')
   const codes = Array.isArray(body?.codes) ? [...new Set(body.codes.filter((code: unknown) => typeof code === 'string' && /^QR\d{1,3}$/i.test(code)).map((code: string) => code.toUpperCase()))] as string[] : []
-  const promo = { enabled: body?.enabled === true, codes, text_ar: text(body?.text_ar), text_en: text(body?.text_en) }
+  const promo = { enabled: body?.enabled === true, codes, text_ar: text(body?.text_ar), text_en: text(body?.text_en), button_ar: text(body?.button_ar).slice(0, 20) || 'حمّل التطبيق', button_en: text(body?.button_en).slice(0, 20) || 'Get the app' }
   if (promo.enabled && (!promo.text_ar || !promo.text_en)) return NextResponse.json({ error: 'Write the app message in Arabic and English.' }, { status: 400 })
   try { await saveAppPromo(promo) } catch (error) { console.error('[app-promo] save failed', error); return NextResponse.json({ error: 'Could not be saved.' }, { status: 500 }) }
-  return NextResponse.json({ promo })
+  return NextResponse.json({ promo: { ...promo, saved: true } })
 }

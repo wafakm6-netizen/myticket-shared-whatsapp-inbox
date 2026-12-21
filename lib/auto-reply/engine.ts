@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { detectLanguage } from '@/lib/replies/intents'
 import { decideTopic, TYPED_PREFIX } from '@/lib/auto-reply/topics'
 import { recordCheck } from '@/lib/auto-reply/checks'
-import { effectivePromo, loadAppPromo, withAppPromo } from '@/lib/auto-reply/app-promo'
+import { APP_LINK, appPromoFor, effectivePromo, loadAppPromo } from '@/lib/auto-reply/app-promo'
 
 // Auto-reply (no AI). Two ways in:
 // - Instant answers (`instant_answers`, on by default): every customer text message is answered right away. A clear
@@ -104,16 +104,31 @@ async function sendAnswer(supabase: SupabaseClient, settings: AutoReplySettings,
   const handoff = answer.handoff || !text
   // A money topic sends its quick reply (it asks for the booking details) and is still handed over.
   if (!text && answer.code && answer.handoff) text = await loadQuickReply(supabase, answer.code, answer.lang)
-  // A quick reply about booking, tickets or prices gets the app links below it (not the hand-off message).
-  if (text && answer.code) text = withAppPromo(text, answer.code, answer.lang, effectivePromo(await loadAppPromo(), settings.options))
+  // A quick reply about booking, tickets or prices is followed by the app message (not after the hand-off message).
+  const promo = text && answer.code ? appPromoFor(text, answer.code, answer.lang, effectivePromo(await loadAppPromo(), settings.options)) : null
   if (!text) text = answer.lang === 'ar' ? settings.handoff_ar : settings.handoff_en
   const sent = await sendToWhatsApp(phone, { type: 'text', text: { body: text } })
     .catch((error: unknown) => ({ ok: false, externalId: null as string | null, error: error instanceof Error ? error.message : String(error) }))
   await supabase.from('whatsapp_auto_reply_log').update({ external_id: sent.externalId }).eq('trigger_external_id', answer.triggerExternalId).eq('kind', 'answer')
   await storeOutbound(supabase, conversationId, text, sent)
+  if (promo && sent.ok) await sendAppPromo(supabase, conversationId, phone, promo)
   if (answer.tag) await addTag(supabase, conversationId, answer.tag).catch(() => {})
   if (handoff) await supabase.from('whatsapp_conversations').update({ status: 'open', unread_count: 1 }).eq('id', conversationId)
   return { ok: sent.ok, duplicate: false, error: sent.error, handoff }
+}
+
+// The app message: a WhatsApp button that opens /app (App Store on iPhone, Google Play on Android), so no long links
+// show. If WhatsApp refuses the button message, the same text goes out with the short link instead.
+async function sendAppPromo(supabase: SupabaseClient, conversationId: string, phone: string, promo: { body: string; button: string; footer: string }) {
+  let sent = await sendToWhatsApp(phone, { type: 'interactive', interactive: { type: 'cta_url', body: { text: promo.body }, footer: { text: promo.footer }, action: { name: 'cta_url', parameters: { display_text: promo.button, url: APP_LINK } } } })
+    .catch((error: unknown) => ({ ok: false, externalId: null as string | null, error: error instanceof Error ? error.message : String(error) }))
+  let shown = `${promo.body}\n\n[${promo.button}] ${APP_LINK}`
+  if (!sent.ok) {
+    shown = `${promo.body}\n\n📲 ${promo.button}: ${APP_LINK}`
+    sent = await sendToWhatsApp(phone, { type: 'text', text: { body: shown, preview_url: false } })
+      .catch((error: unknown) => ({ ok: false, externalId: null as string | null, error: error instanceof Error ? error.message : String(error) }))
+  }
+  await storeOutbound(supabase, conversationId, shown, sent)
 }
 
 // The customer tapped a topic in the menu.
