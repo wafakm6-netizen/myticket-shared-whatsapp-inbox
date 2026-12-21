@@ -155,8 +155,8 @@ export function AutoReplySettings() {
           : <p className="arc-empty">{settings.enabled ? 'No topic has been chosen in the last 7 days.' : 'Turn it on to start seeing what customers pick.'}</p>}
       </>}
       {settings.enabled && settings.instant_answers && <div className="scs-checks">
-        <div className="scs-checks-head"><b>Recent checks</b><button type="button" onClick={() => void loadSettings(false).catch(() => {})}>Refresh</button></div>
-        {checks.length ? checks.slice(0, 6).map((check) => <div key={check.at + check.text} className={`scs-check ${check.result}`}>
+        <div className="scs-checks-head"><b>Latest check</b><button type="button" onClick={() => void loadSettings(false).catch(() => {})}>Refresh</button></div>
+        {checks.length ? checks.slice(0, 1).map((check) => <div key={check.at + check.text} className={`scs-check ${check.result}`}>
           <span className="scs-check-dot" aria-hidden="true" />
           <span className="scs-check-body"><span dir="auto" className="scs-check-text">“{check.text}”</span><small>{new Date(check.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{check.product ? ` · ${check.product}` : ''} · <b>{check.reason}</b></small></span>
         </div>) : <p className="arf-hint">{instantSetupNeeded ? 'The list of checks appears once the migration above has run.' : 'No customer message has been checked yet. Send a test message from a customer number, then tap Refresh.'}</p>}
