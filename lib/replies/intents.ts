@@ -43,6 +43,9 @@ const RULES: Rule[] = [
     ar: [/^(السلام|سلام|مرحبا|هلا|اهلا|صباح|مساء|هاي)/], en: [/^(hi|hello|hey|good (morning|afternoon|evening)|salam)\b/] },
 ]
 
+// The quick replies the auto reply can send for a typed question (greetings get the menu, "thanks" gets nothing).
+export const TYPED_ANSWERS = RULES.filter((rule) => rule.intent !== 'closing' && rule.intent !== 'welcome').map((rule) => ({ intent: rule.intent, code: rule.code, label: rule.label }))
+
 // Fold Arabic spelling variants so "إلغاء", "الغاء" and "ألغي" match the same rule.
 export function normalize(text: string) {
   return text.toLowerCase()

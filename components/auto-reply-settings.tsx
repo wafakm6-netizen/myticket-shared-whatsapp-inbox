@@ -2,14 +2,17 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { TYPED_ANSWERS } from '@/lib/replies/intents'
 
 // Workspace settings → Auto reply menu (admins). The settings card shows the last 7 days (menus sent, what customers
 // picked, typed questions answered) and the last decisions; "Edit menu" opens a full-screen flow editor: when it
 // sends → what the customer gets → what each topic does (tap a topic to edit it in place). Save is always in the top
-// bar. Starts switched off. "Answer typed questions instantly" (on by default) answers each message as it arrives.
+// bar. The answers themselves (the QRxx-AR / QRxx-EN quick replies) can be edited here too, under each topic and in
+// "Automatic answers"; they are the same saved replies the team uses. Starts switched off. "Answer typed questions instantly" (on by default) answers each message as it arrives.
 type Option = { id: string; title_ar: string; title_en: string; description_ar?: string | null; description_en?: string | null; reply_code?: string | null; handoff: boolean; tag?: string | null }
 type Settings = { enabled: boolean; instant_answers: boolean; delay_seconds: number; cooldown_hours: number; intro_ar: string; intro_en: string; button_ar: string; button_en: string; handoff_ar: string; handoff_en: string; options: Option[] }
-type Reply = { id: string; title: string }
+type Reply = { id: string; title: string; body: string }
+type Lang = 'ar' | 'en'
 type Check = { at: string; text: string; product: string | null; result: 'sent' | 'skipped' | 'failed'; reason: string }
 
 const DELAYS = [[30, '30 seconds'], [60, '1 minute'], [120, '2 minutes'], [300, '5 minutes'], [600, '10 minutes']] as const
@@ -22,7 +25,7 @@ export function AutoReplySettings() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [editorOpen, setEditorOpen] = useState(false)
-  const [selected, setSelected] = useState<number | 'messages' | null>(0)
+  const [selected, setSelected] = useState<number | 'messages' | 'answers' | null>(0)
   const [previewLang, setPreviewLang] = useState<'ar' | 'en'>('ar')
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
@@ -38,8 +41,14 @@ export function AutoReplySettings() {
   useEffect(() => {
     void loadSettings(true).catch(() => setError('Auto reply settings are unavailable.'))
     void fetch('/api/auto-reply/stats', { cache: 'no-store' }).then((r) => r.ok ? r.json() : null).then((payload) => payload && setStats(payload)).catch(() => {})
-    void fetch('/api/saved-replies', { cache: 'no-store' }).then((r) => r.json()).then((payload) => setReplies(payload.replies ?? [])).catch(() => {})
+    void loadReplies()
   }, [])
+  const loadReplies = () => fetch('/api/saved-replies', { cache: 'no-store' }).then((r) => r.json()).then((payload) => setReplies(payload.replies ?? [])).catch(() => {})
+  // Edited answer texts, keyed "QR02-ar", saved with the rest of the menu.
+  const [answerEdits, setAnswerEdits] = useState<Record<string, string>>({})
+  const replyFor = (code: string, lang: Lang) => replies.find((reply) => new RegExp(`^${code}-${lang}\\b`, 'i').test(reply.title))
+  const answerText = (code: string, lang: Lang) => answerEdits[`${code}-${lang}`] ?? replyFor(code, lang)?.body ?? ''
+  const changedAnswers = Object.entries(answerEdits).filter(([key, text]) => { const [code, lang] = key.split('-') as [string, Lang]; return text.trim() !== (replyFor(code, lang)?.body ?? '').trim() })
 
   const codes = useMemo(() => {
     const map = new Map<string, string>()
@@ -50,7 +59,8 @@ export function AutoReplySettings() {
   if (setupNeeded) return <p className="auto-reply-note">To use the auto reply menu, run <code>supabase/migrations/20261213000000_auto_reply_instant.sql</code> once in Supabase → SQL Editor, then open this page again.</p>
   if (!settings) return <p className="auto-reply-note">{error || 'Loading…'}</p>
 
-  const dirty = JSON.stringify(settings) !== saved
+  const settingsDirty = JSON.stringify(settings) !== saved
+  const dirty = settingsDirty || changedAnswers.length > 0
   const set = (patch: Partial<Settings>) => { setSettings({ ...settings, ...patch }); setConfirmRemove(false); setConfirmDiscard(false) }
   const setOption = (index: number, patch: Partial<Option>) => set({ options: settings.options.map((option, i) => (i === index ? { ...option, ...patch } : option)) })
   const move = (index: number, by: number) => { const options = [...settings.options]; const [item] = options.splice(index, 1); options.splice(index + by, 0, item); set({ options }); setSelected(index + by) }
@@ -70,12 +80,30 @@ export function AutoReplySettings() {
       return true
     } catch (err) { setError(err instanceof Error ? err.message : 'Settings could not be saved.'); return false } finally { setBusy(false) }
   }
+  // Editor Save: the menu settings, then each answer text that changed (an answer missing in one language is created).
+  const saveAll = async () => {
+    if (changedAnswers.some(([, text]) => !text.trim())) { setError('An answer can\'t be empty. Write a text or undo the change.'); return }
+    if (settingsDirty && !(await save(settings))) return
+    setBusy(true); setError('')
+    try {
+      for (const [key, text] of changedAnswers) {
+        const [code, lang] = key.split('-') as [string, Lang]
+        const existing = replyFor(code, lang)
+        const label = codes.find(([known]) => known === code)?.[1] || TYPED_ANSWERS.find((item) => item.code === code)?.label.en || code
+        const response = await fetch('/api/saved-replies', existing
+          ? { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: existing.id, body: text.trim() }) }
+          : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: `${code}-${lang.toUpperCase()} | ${label}`, body: text.trim() }) })
+        if (!response.ok) throw new Error(`${code} (${lang === 'ar' ? 'Arabic' : 'English'}) could not be saved.`)
+      }
+      await loadReplies(); setAnswerEdits({})
+    } catch (err) { setError(err instanceof Error ? err.message : 'Answers could not be saved.') } finally { setBusy(false) }
+  }
   // The On/Off switch on the settings page saves only the switch, never half-finished edits.
   const toggle = async (enabled: boolean) => { await save({ ...(JSON.parse(saved) as Settings), enabled }) }
   const toggleInstant = async (instant_answers: boolean) => { await save({ ...(JSON.parse(saved) as Settings), instant_answers }) }
   const close = () => {
     if (dirty && !confirmDiscard) { setConfirmDiscard(true); return }
-    if (dirty) setSettings(JSON.parse(saved))
+    if (dirty) { setSettings(JSON.parse(saved)); setAnswerEdits({}) }
     setConfirmDiscard(false); setEditorOpen(false); setError('')
   }
   const addTopic = () => {
@@ -86,6 +114,17 @@ export function AutoReplySettings() {
   const ar = previewLang === 'ar'
   const delayLabel = DELAYS.find(([value]) => value === settings.delay_seconds)?.[1] || `${settings.delay_seconds} seconds`
   const sends = (item: Option) => !item.handoff && !!item.reply_code
+  const answerFields = (code: string) => <div className="arf-answer">
+    {(['ar', 'en'] as Lang[]).map((lang) => <label key={lang}><span>{lang === 'ar' ? 'Arabic' : 'English'} answer{answerEdits[`${code}-${lang}`] !== undefined && answerText(code, lang).trim() !== (replyFor(code, lang)?.body ?? '').trim() ? <em className="arf-changed">changed</em> : !replyFor(code, lang) ? <em>missing: write one to add it</em> : null}</span>
+      <textarea dir={lang === 'ar' ? 'rtl' : 'ltr'} rows={4} value={answerText(code, lang)} onChange={(event) => { setAnswerEdits((edits) => ({ ...edits, [`${code}-${lang}`]: event.target.value })); setConfirmDiscard(false) }} /></label>)}
+  </div>
+  // Every answer the auto reply can send: the menu topics' quick replies, then the ones for typed questions.
+  const allAnswers = (() => {
+    const list = new Map<string, { label: string; uses: string[] }>()
+    for (const item of settings.options) if (item.reply_code) { const entry = list.get(item.reply_code) ?? { label: codes.find(([code]) => code === item.reply_code)?.[1] || '', uses: [] }; entry.uses.push(`Menu: ${item.title_en || item.title_ar}`); list.set(item.reply_code, entry) }
+    for (const typed of TYPED_ANSWERS) { const entry = list.get(typed.code) ?? { label: codes.find(([code]) => code === typed.code)?.[1] || typed.label.en, uses: [] }; entry.uses.push(`Typed: ${typed.label.en.toLowerCase()}`); list.set(typed.code, entry) }
+    return [...list.entries()].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }))
+  })()
   const removeTopic = (i: number) => { set({ options: settings.options.filter((_, n) => n !== i) }); setSelected(null) }
 
   // C: the Workspace settings card shows whether the menu is helping (last 7 days), then "Edit menu".
@@ -133,7 +172,7 @@ export function AutoReplySettings() {
       <header className="ar-editor-bar">
         <button type="button" className={`ar-editor-close${confirmDiscard ? ' danger' : ''}`} onClick={close}>{confirmDiscard ? 'Discard changes?' : 'Close'}</button>
         <strong>Auto reply menu</strong>
-        <button type="button" className="ar-editor-save" disabled={busy || !dirty} onClick={() => void save(settings)}>{busy ? 'Saving…' : dirty ? 'Save' : 'Saved ✓'}</button>
+        <button type="button" className="ar-editor-save" disabled={busy || !dirty} onClick={() => void saveAll()}>{busy ? 'Saving…' : dirty ? 'Save' : 'Saved ✓'}</button>
       </header>
       {error && <p className="ar-editor-error" role="alert">{error}</p>}
       <div className="arf-flow">
@@ -153,6 +192,11 @@ export function AutoReplySettings() {
             <div className="arf-sheet">{settings.options.map((item, i) => <button type="button" key={item.id} className={selected === i ? 'on' : ''} onClick={() => { setSelected(i); setConfirmRemove(false); requestAnimationFrame(() => document.getElementById(`arf-topic-${i}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })) }}><span><b>{(ar ? item.title_ar : item.title_en) || '—'}</b>{(ar ? item.description_ar : item.description_en) && <small>{ar ? item.description_ar : item.description_en}</small>}</span><i aria-hidden="true" /></button>)}</div>
           </div>
           <button type="button" className={`arf-messages-btn${selected === 'messages' ? ' on' : ''}`} onClick={() => setSelected(selected === 'messages' ? null : 'messages')}>{selected === 'messages' ? 'Done editing messages' : 'Edit welcome & hand-off messages'}</button>
+          <button type="button" className={`arf-messages-btn${selected === 'answers' ? ' on' : ''}`} onClick={() => setSelected(selected === 'answers' ? null : 'answers')}>{selected === 'answers' ? 'Done editing answers' : `Edit automatic answers (${allAnswers.length})`}</button>
+          {selected === 'answers' && <div className="arf-messages arf-answers">
+            <p className="arf-hint">Every answer the auto reply can send, for a menu tap or a typed question. They are the team's saved replies, so changes show there too.</p>
+            {allAnswers.map(([code, entry]) => <section key={code} className="arf-answer-item"><b>{code}{entry.label ? ` · ${entry.label}` : ''}</b><small>{entry.uses.join(' · ')}</small>{answerFields(code)}</section>)}
+          </div>}
           {selected === 'messages' && <div className="arf-messages">
             <label><span>Welcome · Arabic</span><textarea dir="rtl" rows={4} value={settings.intro_ar} onChange={(event) => set({ intro_ar: event.target.value })} /></label>
             <label><span>Welcome · English</span><textarea rows={4} value={settings.intro_en} onChange={(event) => set({ intro_en: event.target.value })} /></label>
@@ -183,6 +227,7 @@ export function AutoReplySettings() {
                 <div className="arf-field"><span>When the customer taps it</span>
                   <div className="arf-seg"><button type="button" className={sends(item) ? 'on' : ''} disabled={!codes.length} onClick={() => setOption(i, { reply_code: item.reply_code || codes[0]?.[0] || null, handoff: false })}>💬 Send a quick reply</button><button type="button" className={!sends(item) ? 'on' : ''} onClick={() => setOption(i, { handoff: true, reply_code: null })}>👤 Hand to the team</button></div>
                   {sends(item) && <select value={item.reply_code || ''} onChange={(event) => setOption(i, { reply_code: event.target.value, handoff: false })}>{codes.map(([code, label]) => <option key={code} value={code}>{code} · {label}</option>)}</select>}
+                  {sends(item) && item.reply_code && <>{answerFields(item.reply_code)}<p className="arf-hint">This is the {item.reply_code} saved reply, so the team's copy changes too. Saved with the Save button at the top.</p></>}
                   {!sends(item) && <p className="arf-hint">The customer gets the hand-off message, and the chat stays open and unread for the team.</p>}
                 </div>
                 <div className="arf-grid">
