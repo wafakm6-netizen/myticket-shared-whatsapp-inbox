@@ -67,8 +67,8 @@ export function ShowcaseSettingsCard({ isAdmin = true }: { isAdmin?: boolean }) 
       </div>
       {settings.products.length > 0 && <div className="scs-chips">{settings.products.map((item) => <span key={item.id} className={item.enabled ? '' : 'off'}>{item.name_ar || item.name_en}</span>)}</div>}
       {settings.enabled && <div className="scs-checks">
-        <div className="scs-checks-head"><b>Recent checks</b><button type="button" onClick={() => void loadChecks()}>Refresh</button></div>
-        {checks.length ? checks.slice(0, 6).map((check) => <div key={check.at + check.text} className={`scs-check ${check.result}`}>
+        <div className="scs-checks-head"><b>Latest check</b><button type="button" onClick={() => void loadChecks()}>Refresh</button></div>
+        {checks.length ? checks.slice(0, 1).map((check) => <div key={check.at + check.text} className={`scs-check ${check.result}`}>
           <span className="scs-check-dot" aria-hidden="true" />
           <span className="scs-check-body"><span dir="auto" className="scs-check-text">“{check.text}”</span><small>{new Date(check.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}{check.product ? ` · ${check.product}` : ''} · <b>{check.reason}</b></small></span>
         </div>) : <p className="arf-hint">No customer message has been checked since it was turned on. Send a test message from a customer number, then tap Refresh.</p>}
