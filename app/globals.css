@@ -3722,6 +3722,8 @@ html[data-theme="dark"] .group-msg-media-row .doc,html[data-theme="dark"] .group
 .apc-bubble small{display:block;padding:0 12px 8px;font-size:11px;color:#8a97a8}
 .apc-button{display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;border-top:1px solid #eef1f5;color:#0a8f5b;font-weight:600;font-size:13.5px}
 .apc-link{font-size:11px;color:#8a7a6a;text-align:center}
+.apc-answer{color:#8a97a8}
+.apc-help{display:block;margin-top:5px;font-size:11.5px;line-height:1.45;color:#8a97a8}
 @media(max-width:640px){.apc-edit{grid-template-columns:1fr}}
 .apc-codes label{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #e6eaf0;border-radius:9px;background:#fff;color:#52657e;font-size:12.5px;font-weight:600;cursor:pointer}
 .apc-codes label.on{border-color:#ff8a5c;background:#fff7f3;color:#c2410c}
