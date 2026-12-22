@@ -17,6 +17,7 @@ import { FollowUpButton, FollowUpChip, FollowUpStrip, type FollowUpInfo } from '
 import { openRow, waitingSince, type FollowUpRow } from '@/lib/follow-ups'
 import { AutoReplySettings } from '@/components/auto-reply-settings'
 import { ShowcaseSettingsCard } from '@/components/showcase-settings'
+import { DIRECT_UPLOAD_LIMIT } from '@/lib/media-upload'
 import { WhatsNewSettingsCard, WhatsNewTour } from '@/components/whats-new'
 import { detectLanguage, normalize as normalizeReplyText } from '@/lib/replies/intents'
 import { Archive, Bell, Phone, Camera, Check, CheckCircle2, Clock, ChevronDown, ChevronLeft, ChevronRight, Copy, Forward, KeyRound, Keyboard, LogOut, FileText, MessageCircle, MessageSquareCheck, Inbox, Lock, Menu, Mic, MoreVertical, Pause, Play, Square, MoreHorizontal, Paperclip, Plus, Reply, Search, Send, Settings, Smile, Tag, Trash2, Users, X, Download } from 'lucide-react'
@@ -2051,7 +2052,27 @@ export default function Page() {
       if (imageUrl) URL.revokeObjectURL(imageUrl)
     }
   }
-  const uploadAttachment = async (file: File) => { const prepared = await normalizeImageForWhatsApp(file); const form = new FormData(); form.append('file', prepared); const response = await fetch('/api/media', { method: 'POST', body: form }); const payload = await response.json().catch(() => ({})); if (!response.ok) throw new Error(payload.error || 'Media upload failed'); return payload }
+  const uploadAttachment = async (file: File) => {
+    const prepared = await normalizeImageForWhatsApp(file)
+    const failed = (response: Response, payload: any) => new Error(payload?.error || (response.status === 413 ? 'This file is too big to upload.' : `Media upload failed (error ${response.status}). Please try again.`))
+    // Vercel refuses request bodies over 4.5 MB: bigger files go straight to storage, then the server sends them to WhatsApp.
+    if (prepared.size > DIRECT_UPLOAD_LIMIT && !prepared.type.startsWith('audio/')) {
+      const linkResponse = await fetch('/api/media/upload-url', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: prepared.name, type: prepared.type, size: prepared.size }) })
+      const link = await linkResponse.json().catch(() => null)
+      if (!linkResponse.ok || !link?.uploadUrl) throw failed(linkResponse, link)
+      const put = await fetch(link.uploadUrl, { method: 'PUT', headers: { 'Content-Type': link.type || prepared.type || 'application/octet-stream', 'x-upsert': 'false' }, body: prepared })
+      if (!put.ok) throw new Error(`The file could not be uploaded (error ${put.status}). Please try again.`)
+      const response = await fetch('/api/media', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ storagePath: link.path, name: prepared.name, type: link.type }) })
+      const payload = await response.json().catch(() => null)
+      if (!response.ok) throw failed(response, payload)
+      return payload
+    }
+    const form = new FormData(); form.append('file', prepared)
+    const response = await fetch('/api/media', { method: 'POST', body: form })
+    const payload = await response.json().catch(() => null)
+    if (!response.ok) throw failed(response, payload)
+    return payload
+  }
   // Text messages appear in the chat straight away and the box clears, so you can keep typing; the bubble
   // shows "sending" until WhatsApp accepts it (or "Failed" with the reason).
   const sendTextMessage = async () => {
